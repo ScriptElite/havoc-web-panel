@@ -10,7 +10,7 @@ Manage websites, PHP versions, SSL, databases, files, backups, DNS, FTP/SFTP, fi
 from one clean interface, or simply ask Claude to do it. No license fees, ever.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0b7fa0.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.12.0-0b7fa0.svg)
+![Version](https://img.shields.io/badge/version-0.12.3-0b7fa0.svg)
 ![PHP](https://img.shields.io/badge/PHP-8.2%2B-777bb4.svg)
 ![Debian](https://img.shields.io/badge/Debian-12%20%7C%2013-a81d33.svg)
 ![Status](https://img.shields.io/badge/status-beta-f59e0b.svg)
@@ -108,7 +108,7 @@ Contributions back to the project are very welcome, but never required.
 - **System updates**: security and PHP updates of the server checked twice a day, warning on the dashboard and a notification when new ones appear; install them (security + PHP only, or all) with one click, PHP of every site restarted afterwards; update the web servers (Nginx, OpenLiteSpeed, LiteSpeed Enterprise), MariaDB, each PHP version and the add-ons (Redis, Memcached, Fail2ban, Node.js, Meilisearch, phpMyAdmin) one by one
 - **Resource usage**: memory and CPU per service (MariaDB, Meilisearch, Redis, web server…) and per site, with reclaimable file cache shown apart; change a site's RAM / CPU limits and PHP workers right there
 - **PHP workers per site**: pm mode (ondemand / dynamic / static), max_children, idle time, max requests, and RAM / CPU limits (package value, own value or unlimited)
-- **Applications**: run a long-lived process (e.g. a Go game server using WebSocket) behind a site's domain — the vhost becomes a reverse proxy, deploys are versioned and health-checked with automatic rollback, and the whole lifecycle (deploy, logs, HTTP test, env, exec) is exposed to the Claude connector so a remote assistant can ship and test without SSH
+- **Applications**: run a long-lived process (e.g. a Go game server using WebSocket) behind a site's domain — the vhost becomes a reverse proxy (WebSocket upgrade, 1-hour timeouts, SSL and the ACME challenge preserved), deploys are versioned and health-checked with automatic rollback, and the whole lifecycle (deploy, logs, HTTP test on the app or through nginx, vhost access/error logs, env, exec) is exposed to the Claude connector so a remote assistant can ship and test without SSH
 - **Live site preview**: open any site on this server as it runs here, also before its DNS points here (`https://<panel>:<panel port>/preview/<domain>/`), log in to its admin and work in it; forms and editors save the real domain, never the preview address
 - **Change domain name**: move a site to a new name in one step: folder, web server and PHP configuration, logs, subdomains, FTP, cron, DNS zone and SSL follow; the old name can stay as a 301 redirect; WordPress addresses are replaced in the database after an automatic backup
 - **One-click phpMyAdmin**: opens a site's database without a password, with a temporary login for that database only
@@ -139,6 +139,10 @@ Contributions back to the project are very welcome, but never required.
 ## 📸 Screenshots
 
 <table>
+<tr>
+<td width="50%"><img src="docs/screenshots/applications.png" alt="Applications"><br><sub><b>Applications</b>: run a long-lived process behind a site — status, health, versioned releases with one-click rollback, masked env, and live logs.</sub></td>
+<td width="50%"><img src="docs/screenshots/applications-new.png" alt="New application"><br><sub><b>New application</b>: bind a process to a site's domain; its vhost becomes a reverse proxy with WebSocket support and health-gated deploys.</sub></td>
+</tr>
 <tr>
 <td width="50%"><img src="docs/screenshots/domain.png" alt="Domain settings"><br><sub><b>Site page</b>: a summary and one icon per settings page (files, logs, WordPress, PHP, SSL, security, Nginx rules, aliases, redirects, databases, search).</sub></td>
 <td width="50%"><img src="docs/screenshots/domain-dark.png" alt="Dark theme"><br><sub><b>Dark theme</b>: every page, remembered per user (here: a site's PHP page with the page switcher).</sub></td>
