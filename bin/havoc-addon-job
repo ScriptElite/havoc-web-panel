@@ -1,9 +1,10 @@
 #!/bin/bash
-# Installs, changes or removes the optional add-ons Memcached, Fail2ban and Node.js.
+# Installs, changes or removes the optional add-ons Memcached, Fail2ban, Node.js and PostgreSQL.
 # Started by `havocctl addon.*` through systemd-run (unit havoc-addon-<name>), so the output goes to the journal.
 #   havoc-addon-job memcached install|remove|purge
 #   havoc-addon-job fail2ban  install|remove|purge
 #   havoc-addon-job nodejs    install <major> [global packages...] | remove | purge | globals [packages...]
+#   havoc-addon-job postgresql install|remove|purge   (purge also deletes every database)
 set -euo pipefail
 umask 022
 export DEBIAN_FRONTEND=noninteractive
@@ -12,6 +13,7 @@ name="${1:-}"; op="${2:-}"; shift 2 || true
 
 php_versions() { for d in /etc/php/*/fpm; do [ -d "$d" ] && basename "$(dirname "$d")"; done; }
 php_ext() {   # php_ext install|remove <extension>
+  local v u
   for v in $(php_versions); do
     if [ "$1" = install ]; then
       apt-cache show "php$v-$2" >/dev/null 2>&1 && { "${APT[@]}" install "php$v-$2" || echo "Note: php$v-$2 could not be installed."; }
@@ -117,5 +119,45 @@ nodejs:remove|nodejs:purge)
   "${APT[@]}" update >/dev/null || true
   echo "Node.js was removed."
   ;;
-*) echo "usage: havoc-addon-job memcached|fail2ban|nodejs install|remove|purge ..."; exit 2 ;;
+postgresql:install)
+  echo "Installing PostgreSQL..."
+  "${APT[@]}" update >/dev/null || true
+  "${APT[@]}" install postgresql
+  pgv=$(ls -1 /usr/lib/postgresql 2>/dev/null | grep -E '^[0-9]+$' | sort -n | tail -1)
+  [ -n "$pgv" ] || { echo "The PostgreSQL server was not installed."; exit 1; }
+  # Debian creates the "main" cluster when the server package is installed; create it if it is missing
+  pg_lsclusters --no-header | awk -v v="$pgv" '$1==v && $2=="main"{f=1} END{exit !f}' || pg_createcluster "$pgv" main
+  # localhost only (Debian's default too); the panel keeps its settings in this one file
+  install -d -m 755 "/etc/postgresql/$pgv/main/conf.d"
+  C="/etc/postgresql/$pgv/main/conf.d/90-havoc.conf"
+  [ -f "$C" ] || printf "# Managed by Havoc WEB Panel - change these settings in the panel (Add-ons > PostgreSQL)\nlisten_addresses = 'localhost'\n" > "$C"
+  php_ext install pgsql
+  systemctl enable postgresql >/dev/null 2>&1 || true
+  systemctl restart "postgresql@$pgv-main"
+  port=$(pg_lsclusters --no-header | awk -v v="$pgv" '$1==v && $2=="main"{print $3}')
+  for i in $(seq 1 40); do
+    if pg_isready -q -h 127.0.0.1 -p "${port:-5432}"; then
+      echo "PostgreSQL $(runuser -u postgres -- env -C / psql -X -At -p "${port:-5432}" -c 'SHOW server_version' | awk '{print $1}') is running on 127.0.0.1:${port:-5432}."; exit 0
+    fi
+    sleep 0.5
+  done
+  echo "PostgreSQL was installed but does not answer; check: journalctl -u postgresql@$pgv-main"; exit 1
+  ;;
+postgresql:remove|postgresql:purge)
+  systemctl disable --now postgresql >/dev/null 2>&1 || true
+  php_ext remove pgsql
+  # exact package names (no apt patterns); libpq5 stays, other software may use it
+  pk=$(dpkg-query -W -f='${binary:Package} ${Status}\n' 2>/dev/null | awk '/ install ok installed$/{print $1}' \
+       | grep -E '^postgresql(-[0-9]+|-client-[0-9]+|-contrib|-common|-client-common)?$' || true)
+  if [ "$op" = purge ]; then
+    [ -n "$pk" ] && "${APT[@]}" purge $pk
+    rm -rf /var/lib/postgresql /etc/postgresql /var/log/postgresql
+    echo "PostgreSQL and all its databases were removed."
+  else
+    srv=$(echo "$pk" | grep -E '^postgresql(-[0-9]+)?$' || true)
+    [ -n "$srv" ] && "${APT[@]}" remove $srv
+    echo "PostgreSQL was removed; the databases were kept in /var/lib/postgresql."
+  fi
+  ;;
+*) echo "usage: havoc-addon-job memcached|fail2ban|nodejs|postgresql install|remove|purge ..."; exit 2 ;;
 esac

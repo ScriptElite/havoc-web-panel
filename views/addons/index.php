@@ -6,6 +6,7 @@ $meta = [
     'memcached'   => ['Memcached', 'stack', 'addon.d_memcached'],
     'fail2ban'    => ['Fail2ban', 'ban', 'addon.d_fail2ban'],
     'nodejs'      => ['Node.js', 'hexagon', 'addon.d_nodejs'],
+    'postgresql'  => ['PostgreSQL', 'db', 'addon.d_postgresql'],
 ];
 ?>
 <h1 class="h1"><?= e(t('nav.addons_all')) ?></h1>
@@ -18,7 +19,7 @@ $meta = [
         $a['failed'] && !$a['installed'] => ['badge-warn', t('addon.failed')],
         !$a['installed'] => ['bg-slate-100 text-slate-500 dark:bg-white/5 dark:text-slate-400', t('stack.not_installed_short')],
         $k === 'nodejs' => ['badge-ok', t('addon.installed') . ($a['version'] !== '' ? ' · v' . $a['version'] : '')],
-        $a['active'] === 'active' => ['badge-ok', t('addon.running')],
+        $a['active'] === 'active' => ['badge-ok', t('addon.running') . ($k === 'postgresql' && $a['version'] !== '' ? ' · ' . $a['version'] : '')],
         default => ['badge-warn', t('addon.stopped')],
     };
   ?>

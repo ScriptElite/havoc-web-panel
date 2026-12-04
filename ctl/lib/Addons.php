@@ -4,12 +4,13 @@ declare(strict_types=1);
 namespace Havoc\Ctl;
 
 /**
- * Optional add-ons installed on demand: Memcached, Fail2ban and Node.js (Redis and Meilisearch live in Stack).
- * Installing and removing runs in the background (bin/havoc-addon-job through systemd-run); settings are applied here.
+ * Optional add-ons installed on demand: Memcached, Fail2ban, Node.js and PostgreSQL (Redis and Meilisearch live in
+ * Stack). Installing and removing runs in the background (bin/havoc-addon-job through systemd-run); settings are
+ * applied here.
  */
 final class Addons
 {
-    public const NAMES = ['memcached', 'fail2ban', 'nodejs'];
+    public const NAMES = ['memcached', 'fail2ban', 'nodejs', 'postgresql'];
     public const NODE_MAJORS = ['22', '24', '26'];
     public const NODE_GLOBALS = ['pm2', 'yarn', 'pnpm'];
     private const JOB = '/opt/havoc/bin/havoc-addon-job';
@@ -49,9 +50,10 @@ final class Addons
         [$job, $log] = Stack::job(self::unit($n));
         $base = ['name' => $n, 'job' => $job, 'log' => $log];
         return $base + match ($n) {
-            'memcached' => self::memcachedStatus(),
-            'fail2ban'  => self::f2bStatus(),
-            'nodejs'    => self::nodeStatus(),
+            'memcached'  => self::memcachedStatus(),
+            'fail2ban'   => self::f2bStatus(),
+            'nodejs'     => self::nodeStatus(),
+            'postgresql' => self::pgStatus(),
         };
     }
 
@@ -71,6 +73,11 @@ final class Addons
             }
             $out[$k] = ['installed' => $installed, 'active' => $active, 'busy' => in_array($job, ['active', 'activating'], true), 'failed' => $job === 'failed', 'version' => $version];
         }
+        // PostgreSQL: the "postgresql" unit is only a wrapper that stays active; the cluster itself says whether it runs
+        $cl = self::pgCluster();
+        [$job] = Stack::job(self::unit('postgresql'));
+        $out['postgresql'] = ['installed' => $cl !== null, 'active' => $cl === null ? '' : ($cl['online'] ? 'active' : 'inactive'),
+            'busy' => in_array($job, ['active', 'activating'], true), 'failed' => $job === 'failed', 'version' => $cl['version'] ?? ''];
         return ['addons' => $out];
     }
 
@@ -368,5 +375,249 @@ final class Addons
         }
         Stack::startJob(self::unit('nodejs'), [self::JOB, 'nodejs', 'globals', ...array_values(array_intersect(self::NODE_GLOBALS, (array)($a['globals'] ?? [])))]);
         return [];
+    }
+
+    // ---- PostgreSQL ----------------------------------------------------------------------------------------------
+    // The Debian packages: one "main" cluster of the newest installed major version, listening on localhost only.
+    // SQL runs as the postgres superuser over the local socket; every name in it has passed pgName() (a strict
+    // [a-z0-9_] pattern) and every password is hex, so nothing user-supplied can break out of the quoting. Values go
+    // in on stdin, never on the command line, where other accounts could read them in the process list.
+
+    private const PG_CONF = 'conf.d/90-havoc.conf';
+    private const PG_RESERVED = ['postgres', 'template0', 'template1', 'public'];
+
+    /** Installed server major versions, oldest first. */
+    private static function pgVersions(): array
+    {
+        $v = [];
+        foreach (glob('/usr/lib/postgresql/*/bin/postgres') ?: [] as $f) {
+            $m = basename(dirname($f, 2));
+            if (ctype_digit($m)) {
+                $v[] = $m;
+            }
+        }
+        sort($v, SORT_NUMERIC);
+        return $v;
+    }
+
+    /** The cluster the panel manages (<newest version>/main), or null when no PostgreSQL server is installed. */
+    private static function pgCluster(): ?array
+    {
+        $vs = self::pgVersions();
+        if (!$vs) {
+            return null;
+        }
+        $v = (string)end($vs);
+        $cl = ['version' => $v, 'port' => 5432, 'online' => false, 'datadir' => '', 'conf' => "/etc/postgresql/$v/main", 'exists' => false];
+        [, $o] = Sys::run(['pg_lsclusters', '--no-header'], null, 20);
+        foreach (explode("\n", trim((string)$o)) as $l) {
+            $x = preg_split('/\s+/', trim($l)) ?: [];
+            if (count($x) >= 6 && $x[0] === $v && $x[1] === 'main') {
+                $cl = ['port' => (int)$x[2], 'online' => str_starts_with($x[3], 'online'), 'datadir' => $x[5], 'exists' => true] + $cl;
+            }
+        }
+        return $cl;
+    }
+
+    private static function pgOnline(): array
+    {
+        $cl = self::pgCluster();
+        if ($cl === null) {
+            throw new \RuntimeException('PostgreSQL is not installed');
+        }
+        if (!$cl['online']) {
+            throw new \RuntimeException('PostgreSQL is not running');
+        }
+        return $cl;
+    }
+
+    /** Database / role name: 2-63 characters, lowercase letters, digits and _, starting with a letter; no system names. */
+    private static function pgName(mixed $n): string
+    {
+        $n = (string)$n;
+        if (!preg_match('/^[a-z][a-z0-9_]{1,62}$/D', $n) || in_array($n, self::PG_RESERVED, true) || str_starts_with($n, 'pg_')) {
+            throw new \InvalidArgumentException('Invalid name: use 2-63 lowercase letters, digits and _, starting with a letter');
+        }
+        return $n;
+    }
+
+    /** Runs SQL (stdin) as the postgres superuser; returns the rows, tab-separated, or throws with the server's message. */
+    private static function psql(array $cl, string $sql): array
+    {
+        [$c, $o, $e] = Sys::run(['runuser', '-u', 'postgres', '--', 'env', '-C', '/', 'psql', '-X', '-q', '-A', '-t', '-F', "\t",
+            '-v', 'ON_ERROR_STOP=1', '-p', (string)$cl['port'], '-d', 'postgres', '-f', '-'], $sql, 90);
+        if ($c !== 0) {
+            $msg = trim((string)preg_replace('/^psql:<stdin>:\d+:\s*/m', '', (string)$e));
+            throw new \RuntimeException('PostgreSQL: ' . mb_substr($msg !== '' ? $msg : 'psql failed', 0, 300));
+        }
+        $rows = [];
+        foreach (explode("\n", trim((string)$o)) as $l) {
+            if ($l !== '') {
+                $rows[] = explode("\t", $l);
+            }
+        }
+        return $rows;
+    }
+
+    /** "128MB", "1GB", "16384kB" (SHOW shared_buffers) -> MB. */
+    private static function pgMb(string $s): int
+    {
+        if (!preg_match('/^(\d+)\s*(kB|MB|GB|TB)?$/', trim($s), $m)) {
+            return 0;
+        }
+        return (int)match ($m[2] ?? 'MB') { 'kB' => intdiv((int)$m[1], 1024), 'GB' => (int)$m[1] * 1024, 'TB' => (int)$m[1] * 1048576, default => (int)$m[1] };
+    }
+
+    private static function pgStatus(): array
+    {
+        $cl = self::pgCluster();
+        $out = ['installed' => $cl !== null, 'mem_mb' => Stack::memMb(), 'php_ext' => self::phpExt('pgsql'), 'active' => '',
+            'version' => '', 'server' => '', 'port' => 5432, 'datadir' => '', 'cluster' => false, 'databases' => [],
+            'clients' => 0, 'config' => ['shared_buffers' => 128, 'max_connections' => 100], 'managed' => false];
+        if ($cl === null) {
+            return $out;
+        }
+        $out = ['version' => $cl['version'], 'port' => $cl['port'], 'datadir' => $cl['datadir'], 'cluster' => $cl['exists'],
+            'active' => $cl['online'] ? 'active' : 'inactive', 'enabled' => Stack::state('postgresql')['enabled']] + $out;
+        $file = $cl['conf'] . '/' . self::PG_CONF;
+        if (is_file($file)) {                                       // the managed file wins: it is what the next start uses
+            $txt = (string)file_get_contents($file);
+            $out['managed'] = (bool)preg_match('/^shared_buffers/m', $txt);
+            if (preg_match('/^shared_buffers\s*=\s*\'?(\d+\s*(?:kB|MB|GB|TB)?)/m', $txt, $m)) {
+                $out['config']['shared_buffers'] = self::pgMb($m[1]);
+            }
+            if (preg_match('/^max_connections\s*=\s*(\d+)/m', $txt, $m)) {
+                $out['config']['max_connections'] = (int)$m[1];
+            }
+        }
+        if (!$cl['online']) {
+            return $out;
+        }
+        try {
+            $rows = self::psql($cl, "SELECT current_setting('server_version'), current_setting('max_connections'), current_setting('shared_buffers'),"
+                . " (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend');\n"
+                . "SELECT d.datname, pg_get_userbyid(d.datdba), pg_database_size(d.datname) FROM pg_database d"
+                . " WHERE NOT d.datistemplate AND d.datname <> 'postgres' ORDER BY 1;\n");
+        } catch (\Throwable $e) {
+            return ['error' => $e->getMessage()] + $out;
+        }
+        $first = array_shift($rows) ?? [];
+        $out['server'] = explode(' ', (string)($first[0] ?? ''))[0];
+        $out['clients'] = max(0, (int)($first[3] ?? 1) - 1);       // minus this query's own connection
+        if (!$out['managed']) {                                   // no panel settings yet: show what is running
+            $out['config'] = ['shared_buffers' => self::pgMb((string)($first[2] ?? '')) ?: 128, 'max_connections' => (int)($first[1] ?? 100)];
+        }
+        foreach ($rows as $r) {
+            if (count($r) === 3) {
+                $out['databases'][] = ['name' => $r[0], 'owner' => $r[1], 'bytes' => (int)$r[2]];
+            }
+        }
+        return $out;
+    }
+
+    /** Restarts the managed cluster and waits until it accepts connections on 127.0.0.1. */
+    private static function pgRestart(array $cl): bool
+    {
+        Sys::run(['systemctl', 'restart', 'postgresql@' . $cl['version'] . '-main'], null, 120);
+        for ($i = 0; $i < 40; $i++) {
+            if (Sys::run(['pg_isready', '-q', '-h', '127.0.0.1', '-p', (string)$cl['port']], null, 10)[0] === 0) {
+                return true;
+            }
+            usleep(500000);
+        }
+        return false;
+    }
+
+    /** Memory and connection limits, written to conf.d/90-havoc.conf; restores the old file if the server does not come back. */
+    public static function pgSet(array $a): array
+    {
+        $cl = self::pgCluster() ?? throw new \RuntimeException('PostgreSQL is not installed');
+        $sb = (int)($a['shared_buffers'] ?? 0);
+        $mc = (int)($a['max_connections'] ?? 0);
+        $max = max(32, intdiv(Stack::memMb(), 2));
+        if ($sb < 32 || $sb > $max) {
+            throw new \InvalidArgumentException("Shared buffers must be between 32 MB and $max MB (half of the RAM)");
+        }
+        if ($mc < 10 || $mc > 2000) {
+            throw new \InvalidArgumentException('Connections must be between 10 and 2000');
+        }
+        $main = $cl['conf'] . '/postgresql.conf';
+        if (!is_file($main) || !preg_match("/^\s*include_dir\s*=\s*'conf\.d'/m", (string)file_get_contents($main))) {
+            throw new \RuntimeException('postgresql.conf does not include conf.d; the panel cannot manage these settings');
+        }
+        is_dir($cl['conf'] . '/conf.d') || mkdir($cl['conf'] . '/conf.d', 0755, true);
+        $file = $cl['conf'] . '/' . self::PG_CONF;
+        $old = is_file($file) ? (string)file_get_contents($file) : null;
+        Sys::write($file, "# Managed by Havoc WEB Panel - change these settings in the panel (Add-ons > PostgreSQL)\n"
+            . "listen_addresses = 'localhost'\nshared_buffers = {$sb}MB\nmax_connections = $mc\n", 0644);
+        if (!self::pgRestart($cl)) {
+            $old === null ? @unlink($file) : Sys::write($file, $old, 0644);
+            self::pgRestart($cl);
+            throw new \RuntimeException('PostgreSQL did not start with these settings; previous settings restored');
+        }
+        return [];
+    }
+
+    /** New database with an owner role of the same name and a generated password; other roles cannot connect to it. */
+    public static function pgDbCreate(array $a): array
+    {
+        $cl = self::pgOnline();
+        $n = self::pgName($a['name'] ?? '');
+        $ex = self::psql($cl, "SELECT (SELECT count(*) FROM pg_database WHERE datname = '$n'), (SELECT count(*) FROM pg_roles WHERE rolname = '$n');\n")[0] ?? ['0', '0'];
+        if ($ex[0] !== '0') {
+            throw new \RuntimeException("A database named $n already exists");
+        }
+        if (($ex[1] ?? '0') !== '0') {
+            throw new \RuntimeException("A role named $n already exists");
+        }
+        $pw = bin2hex(random_bytes(16));
+        self::psql($cl, "CREATE ROLE \"$n\" LOGIN PASSWORD '$pw';\n");
+        try {
+            // CREATE DATABASE cannot run in a transaction: psql sends each statement on its own
+            self::psql($cl, "CREATE DATABASE \"$n\" OWNER \"$n\" ENCODING 'UTF8' TEMPLATE template0;\nREVOKE ALL ON DATABASE \"$n\" FROM PUBLIC;\n");
+        } catch (\Throwable $e) {
+            try {
+                self::psql($cl, "DROP DATABASE IF EXISTS \"$n\";\nDROP ROLE IF EXISTS \"$n\";\n");
+            } catch (\Throwable) {
+            }
+            throw $e;
+        }
+        return ['name' => $n, 'user' => $n, 'password' => $pw, 'host' => '127.0.0.1', 'port' => $cl['port']];
+    }
+
+    /** New password for a database's login role (the old one stops working at once). */
+    public static function pgDbPassword(array $a): array
+    {
+        $cl = self::pgOnline();
+        $n = self::pgName($a['name'] ?? '');
+        $ok = self::psql($cl, "SELECT count(*) FROM pg_roles WHERE rolname = '$n' AND rolcanlogin AND NOT rolsuper;\n")[0][0] ?? '0';
+        if ($ok === '0') {
+            throw new \RuntimeException("No login role named $n");
+        }
+        $pw = bin2hex(random_bytes(16));
+        self::psql($cl, "ALTER ROLE \"$n\" PASSWORD '$pw';\n");
+        return ['name' => $n, 'user' => $n, 'password' => $pw, 'host' => '127.0.0.1', 'port' => $cl['port']];
+    }
+
+    /** Drops a database (closing its connections) and its same-named role, unless that role still owns other objects. */
+    public static function pgDbDrop(array $a): array
+    {
+        $cl = self::pgOnline();
+        $n = self::pgName($a['name'] ?? '');
+        $r = self::psql($cl, "SELECT (SELECT count(*) FROM pg_database WHERE datname = '$n' AND NOT datistemplate),"
+            . " (SELECT count(*) FROM pg_roles WHERE rolname = '$n' AND NOT rolsuper);\n")[0] ?? ['0', '0'];
+        if ($r[0] === '0') {
+            throw new \RuntimeException("No database named $n");
+        }
+        self::psql($cl, "DROP DATABASE \"$n\" WITH (FORCE);\n");
+        $roleKept = false;
+        if (($r[1] ?? '0') !== '0') {
+            try {
+                self::psql($cl, "DROP ROLE \"$n\";\n");
+            } catch (\Throwable) {
+                $roleKept = true;                                 // still owns objects in another database
+            }
+        }
+        return ['name' => $n, 'role_kept' => $roleKept];
     }
 }

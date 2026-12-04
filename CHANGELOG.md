@@ -2,6 +2,14 @@
 
 All notable changes to Havoc WEB Panel. The project uses [semantic versioning](https://semver.org/); while in 0.x, minor versions may change behaviour.
 
+## [0.12.4] – 2026-12-04
+### Added
+- **PostgreSQL add-on** (Add-ons → PostgreSQL): one-click install from the Debian packages next to MariaDB, one cluster listening on 127.0.0.1 only, with the PHP extensions (`pgsql`, `pdo_pgsql`) for every PHP version.
+  - Databases: create one with an owner user of the same name and a generated password (shown once, with a ready-to-use `postgresql://` connection URL); other users cannot connect to it. New password, delete with typed confirmation (open connections are closed), size and owner listed.
+  - Settings: shared buffers and maximum connections; saving restarts PostgreSQL and restores the previous values if it does not come back.
+  - Start / stop / restart, uninstall that keeps the data or deletes every database, a row in System updates → Software, and alerts when the cluster stops while PostgreSQL is enabled.
+  - PostgreSQL databases are not part of the panel's backups yet; the page says so.
+
 ## [0.12.3] – 2026-11-28
 ### Added
 - **`app_proxy_log`** (connector): the application domain's nginx vhost access or error log — the HTTP layer in front of the app, separate from `app_logs` (the app's own journald output). The path is read from `conf.d/havoc-<domain>.conf` and constrained to `/var/log`.

@@ -6,14 +6,14 @@ namespace Havoc\Controllers;
 use Havoc\Core\{Audit, Ctl, Response};
 
 /**
- * Admin-only: optional server add-ons (Redis, Meilisearch, Memcached, Fail2ban, Node.js): overview, one page per
+ * Admin-only: optional server add-ons (Redis, Meilisearch, Memcached, Fail2ban, Node.js, PostgreSQL): overview, one page per
  * add-on, install / uninstall in the background and their settings. Redis and Meilisearch settings stay in
  * StackController; everything is a shared, server-wide service.
  */
 final class AddonController extends Controller
 {
-    public const ADDONS = ['redis', 'meilisearch', 'memcached', 'fail2ban', 'nodejs'];
-    private const SERVICES = ['redis' => 'redis-server', 'meilisearch' => 'meilisearch', 'memcached' => 'memcached', 'fail2ban' => 'fail2ban'];
+    public const ADDONS = ['redis', 'meilisearch', 'memcached', 'fail2ban', 'nodejs', 'postgresql'];
+    private const SERVICES = ['redis' => 'redis-server', 'meilisearch' => 'meilisearch', 'memcached' => 'memcached', 'fail2ban' => 'fail2ban', 'postgresql' => 'postgresql'];
     public const POLICIES = ['noeviction', 'allkeys-lru', 'allkeys-lfu', 'volatile-lru', 'volatile-lfu', 'allkeys-random', 'volatile-random', 'volatile-ttl'];
 
     private function call(string $action, array $args = [], int $timeout = 120): ?array
@@ -153,5 +153,55 @@ final class AddonController extends Controller
             $this->flash('success', t('stack.installing_started'));
         }
         return $this->to('/addons/nodejs');
+    }
+
+    public function pgSave(): Response
+    {
+        $args = ['shared_buffers' => (int)$this->req->post('shared_buffers', 0), 'max_connections' => (int)$this->req->post('max_connections', 0)];
+        if ($this->call('pg.set', $args, 180) !== null) {
+            Audit::log('postgresql.set', '', $args);
+            $this->flash('success', t('common.saved'));
+        }
+        return $this->to('/addons/postgresql');
+    }
+
+    /** Shows the new credentials once, as a password plus a ready-to-use connection URL. */
+    private function pgSecret(array $r): void
+    {
+        $_SESSION['new_secret'] = ['label' => t('addon.pg_secret', ['db' => $r['name']]), 'value' => $r['password'],
+            'extra' => "postgresql://{$r['user']}:{$r['password']}@{$r['host']}:{$r['port']}/{$r['name']}"];
+    }
+
+    public function pgDbCreate(): Response
+    {
+        if (($r = $this->call('pg.db_create', ['name' => strtolower(trim($this->req->str('db')))])) !== null) {
+            Audit::log('postgresql.db_create', $r['name']);
+            $this->pgSecret($r);
+            $this->flash('success', t('addon.pg_created', ['db' => $r['name']]));
+        }
+        return $this->to('/addons/postgresql');
+    }
+
+    public function pgDbPassword(): Response
+    {
+        if (($r = $this->call('pg.db_password', ['name' => $this->param('db')])) !== null) {
+            Audit::log('postgresql.db_password', $r['name']);
+            $this->pgSecret($r);
+        }
+        return $this->to('/addons/postgresql');
+    }
+
+    public function pgDbDrop(): Response
+    {
+        $db = $this->param('db');
+        if ($this->req->str('confirm') !== $db) {
+            $this->flash('error', t('addon.pg_drop_mismatch'));
+            return $this->to('/addons/postgresql');
+        }
+        if (($r = $this->call('pg.db_drop', ['name' => $db])) !== null) {
+            Audit::log('postgresql.db_drop', $r['name']);
+            $this->flash('success', t($r['role_kept'] ? 'addon.pg_dropped_role_kept' : 'addon.pg_dropped', ['db' => $r['name']]));
+        }
+        return $this->to('/addons/postgresql');
     }
 }
