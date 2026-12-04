@@ -2,6 +2,13 @@
 
 All notable changes to Havoc WEB Panel. The project uses [semantic versioning](https://semver.org/); while in 0.x, minor versions may change behaviour.
 
+## [0.12.5] – 2026-12-04
+### Changed
+- **Applications → Environment**: saved variables are now listed in a table under the form, each with **Show** (reveals the value on click), **Edit** (opens in place, pre-filled with the current value) and **Delete**; PORT and ADDR are marked "managed by the panel". Variables added or changed by the last save are highlighted.
+- Saving says exactly what happened — which variables were added, updated or removed, whether the app was restarted or uses them from its next restart, or that nothing changed — and which rows were **not** saved and why (invalid name, empty value, PORT/ADDR, line break). Before, such rows were dropped silently and the page still said "saved".
+### Security
+- Showing or editing a value is an explicit admin action and is audit-logged (`app.env_reveal`). The Claude connector still only ever sees variable names; `app_set_env` now also reports added / updated / removed / skipped names, never values.
+
 ## [0.12.4] – 2026-12-04
 ### Added
 - **PostgreSQL add-on** (Add-ons → PostgreSQL): one-click install from the Debian packages next to MariaDB, one cluster listening on 127.0.0.1 only, with the PHP extensions (`pgsql`, `pdo_pgsql`) for every PHP version.

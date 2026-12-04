@@ -41,6 +41,58 @@
     });
   }
 
+  // Saved variables: Show / Hide a value, Edit in place (both fetch the value on demand; the server audit-logs it).
+  const table = document.querySelector('[data-env-table]');
+  if (table) {
+    const reveal = async (key) => {
+      const r = await fetch(table.dataset.reveal + encodeURIComponent(key) + '/reveal', {
+        method: 'POST', headers: { 'X-CSRF-Token': csrf, Accept: 'application/json' }, credentials: 'same-origin', cache: 'no-store' });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      return j.value;
+    };
+    table.addEventListener('click', async (ev) => {
+      const btn = ev.target.closest('button');
+      if (!btn) return;
+      const row = btn.closest('tr');
+      if (btn.hasAttribute('data-env-show')) {
+        const out = row.querySelector('[data-env-val]');
+        if (btn.dataset.shown) {
+          out.textContent = '••••••••'; out.classList.add('text-slate-500'); delete btn.dataset.shown; btn.textContent = table.dataset.show;
+          return;
+        }
+        btn.disabled = true;
+        try {
+          const v = await reveal(row.dataset.envRow);
+          out.textContent = v === '' ? '""' : v; out.title = v; out.classList.remove('text-slate-500');
+          btn.dataset.shown = '1'; btn.textContent = table.dataset.hide;
+        } catch (e) {
+          out.textContent = '⚠ ' + e.message;
+        } finally {
+          btn.disabled = false;
+        }
+      } else if (btn.hasAttribute('data-env-edit')) {
+        const edit = row.nextElementSibling;
+        if (!edit || !edit.hasAttribute('data-env-edit-row')) return;
+        if (!edit.hidden) { edit.hidden = true; return; }
+        const input = edit.querySelector('input[name="env[0][value]"]');
+        edit.hidden = false;
+        btn.disabled = true;
+        try {
+          input.value = await reveal(row.dataset.envRow);
+        } catch (e) {
+          input.value = ''; input.placeholder = '⚠ ' + e.message;
+        } finally {
+          btn.disabled = false; input.focus(); input.select();
+        }
+      } else if (btn.hasAttribute('data-env-cancel')) {
+        row.hidden = true;
+        const v = row.querySelector('input[name="env[0][value]"]');
+        if (v) v.value = '';
+      }
+    });
+  }
+
   // Live log tail.
   const log = document.getElementById('app-log');
   const auto = document.getElementById('app-log-auto');

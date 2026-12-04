@@ -182,21 +182,35 @@ final class Apps
     {
         $n = self::name($a);
         $env = self::readEnv($n);
-        $changed = false;
+        $added = $updated = $removed = $skipped = [];
         foreach ((array)($a['set'] ?? []) as $k => $v) {
             $k = (string)$k;
-            if (self::validKey($k) && !in_array($k, self::RESERVED_ENV, true) && !preg_match('/[\r\n\0]/', (string)$v)) {
-                $env[$k] = (string)$v;
-                $changed = true;
+            $v = (string)$v;
+            $why = match (true) {
+                !self::validKey($k) => 'invalid',
+                in_array($k, self::RESERVED_ENV, true) => 'reserved',
+                (bool)preg_match('/[\r\n\0]/', $v) => 'value',
+                default => null,
+            };
+            if ($why !== null) {
+                $skipped[] = ['key' => mb_substr($k, 0, 64), 'reason' => $why];
+                continue;
             }
+            if (!array_key_exists($k, $env)) {
+                $added[] = $k;
+            } elseif ($env[$k] !== $v) {
+                $updated[] = $k;
+            }
+            $env[$k] = $v;
         }
         foreach ((array)($a['unset'] ?? []) as $k) {
             $k = (string)$k;
             if (isset($env[$k]) && !in_array($k, self::RESERVED_ENV, true)) {
                 unset($env[$k]);
-                $changed = true;
+                $removed[] = $k;
             }
         }
+        $changed = (bool)($added || $updated || $removed);
         if ($changed) {
             self::writeEnv($n, $env);
         }
@@ -207,7 +221,24 @@ final class Apps
         }
         $keys = array_keys($env);
         sort($keys);
-        return ['keys' => $keys, 'changed' => $changed, 'restarted' => $restarted];   // values are never returned
+        // key names only: values are never returned here (this result also reaches the Claude connector)
+        return ['keys' => $keys, 'changed' => $changed, 'restarted' => $restarted,
+            'added' => $added, 'updated' => $updated, 'removed' => $removed, 'skipped' => $skipped];
+    }
+
+    /** One variable's value, for the admin's explicit "Show" / "Edit" in the panel (never used by the connector). */
+    public static function envValue(array $a): array
+    {
+        $n = self::name($a);
+        $k = (string)($a['key'] ?? '');
+        if (!self::validKey($k)) {
+            throw new \InvalidArgumentException('Invalid variable name');
+        }
+        $env = self::readEnv($n);
+        if (!array_key_exists($k, $env)) {
+            throw new \RuntimeException("No variable named $k");
+        }
+        return ['key' => $k, 'value' => $env[$k]];
     }
 
     // ---- deploy / rollback --------------------------------------------------
