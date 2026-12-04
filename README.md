@@ -10,7 +10,7 @@ Manage websites, PHP versions, SSL, databases, files, backups, DNS, FTP/SFTP, fi
 from one clean interface, or simply ask Claude to do it. No license fees, ever.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0b7fa0.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.12.3-0b7fa0.svg)
+![Version](https://img.shields.io/badge/version-0.12.4-0b7fa0.svg)
 ![PHP](https://img.shields.io/badge/PHP-8.2%2B-777bb4.svg)
 ![Debian](https://img.shields.io/badge/Debian-12%20%7C%2013-a81d33.svg)
 ![Status](https://img.shields.io/badge/status-beta-f59e0b.svg)
@@ -92,6 +92,7 @@ Contributions back to the project are very welcome, but never required.
 - **Redis**: memory limit, eviction policy, persistence, random password, PHP extension
 - **Meilisearch**: official release with checksum check, master key, indexing memory; **per-site search**: each site gets its own index prefix and two keys that only work for its indexes, included in backups and transfers
 - **Memcached**: cache size, connections, statistics, empty cache, PHP extension
+- **PostgreSQL**: one-click install next to MariaDB (localhost only), databases each with their own owner and generated password (shown once, with a connection URL), new password, delete with typed confirmation, memory and connection settings with automatic rollback, PHP extension (pgsql, pdo_pgsql)
 - **Fail2ban**: protects SSH/SFTP, FTP and the panel login; rules, whitelist, ban / unban from the panel
 - **Node.js**: 22 / 24 / 26 LTS from NodeSource, version switch, pm2 / yarn / pnpm
 
@@ -105,7 +106,7 @@ Contributions back to the project are very welcome, but never required.
 - MariaDB databases and users, remote access per database, **databases assigned to sites** (also detected automatically from config files)
 - **Web server settings**: performance, gzip, browser cache and a per-site **page cache** (Nginx FastCGI cache / LSCache) for Nginx, OpenLiteSpeed and LiteSpeed Enterprise
 - **MySQL queries**: live list of running queries and connections; stop long queries one by one, selected or by rule
-- **System updates**: security and PHP updates of the server checked twice a day, warning on the dashboard and a notification when new ones appear; install them (security + PHP only, or all) with one click, PHP of every site restarted afterwards; update the web servers (Nginx, OpenLiteSpeed, LiteSpeed Enterprise), MariaDB, each PHP version and the add-ons (Redis, Memcached, Fail2ban, Node.js, Meilisearch, phpMyAdmin) one by one
+- **System updates**: security and PHP updates of the server checked twice a day, warning on the dashboard and a notification when new ones appear; install them (security + PHP only, or all) with one click, PHP of every site restarted afterwards; update the web servers (Nginx, OpenLiteSpeed, LiteSpeed Enterprise), MariaDB, each PHP version and the add-ons (Redis, Memcached, Fail2ban, Node.js, PostgreSQL, Meilisearch, phpMyAdmin) one by one
 - **Resource usage**: memory and CPU per service (MariaDB, Meilisearch, Redis, web server…) and per site, with reclaimable file cache shown apart; change a site's RAM / CPU limits and PHP workers right there
 - **PHP workers per site**: pm mode (ondemand / dynamic / static), max_children, idle time, max requests, and RAM / CPU limits (package value, own value or unlimited)
 - **Applications**: run a long-lived process (e.g. a Go game server using WebSocket) behind a site's domain — the vhost becomes a reverse proxy (WebSocket upgrade, 1-hour timeouts, SSL and the ACME challenge preserved), deploys are versioned and health-checked with automatic rollback, and the whole lifecycle (deploy, logs, HTTP test on the app or through nginx, vhost access/error logs, env, exec) is exposed to the Claude connector so a remote assistant can ship and test without SSH
@@ -156,7 +157,7 @@ Contributions back to the project are very welcome, but never required.
 <td width="50%"><img src="docs/screenshots/site-search.png" alt="Per-site search"><br><sub><b>Per-site search</b>: Meilisearch indexes and keys that only work for that site, included in backups and transfers.</sub></td>
 </tr>
 <tr>
-<td width="50%"><img src="docs/screenshots/addons.png" alt="Add-ons"><br><sub><b>Add-ons</b>: Redis, Meilisearch, Memcached, Fail2ban and Node.js, installed and removed with one click.</sub></td>
+<td width="50%"><img src="docs/screenshots/addons.png" alt="Add-ons"><br><sub><b>Add-ons</b>: Redis, Meilisearch, Memcached, Fail2ban, Node.js and PostgreSQL, installed and removed with one click.</sub></td>
 <td width="50%"><img src="docs/screenshots/fail2ban.png" alt="Fail2ban"><br><sub><b>Fail2ban</b>: protection for SSH, FTP and the panel login, with ban list, unban and whitelist.</sub></td>
 </tr>
 <tr>
@@ -324,7 +325,7 @@ After logging in for the first time:
 6. **Get alerts**: *Monitoring → Notifications*: enter an SMTP account and/or a Telegram bot, click *Send test*, choose what to report.
 7. **Set up backups**: *Backups*: connect Google Drive, OneDrive or Dropbox (or S3 / FTP / SFTP), then schedule daily backups and choose how many to keep.
 8. **Moving from another Havoc server?** On the old server: *Site transfer → Create transfer key*. On the new one: *Site transfer*, paste the key, pick the sites.
-9. **Optional**: install Redis or Memcached for caching, Meilisearch for search, Node.js for build tools, and connect Claude (see above).
+9. **Optional**: install Redis or Memcached for caching, Meilisearch for search, Node.js for build tools, PostgreSQL for applications that need it, and connect Claude (see above).
 
 ---
 

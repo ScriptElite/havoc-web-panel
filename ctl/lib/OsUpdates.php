@@ -93,6 +93,12 @@ final class OsUpdates
                 $apt['php' . $v] = ['PHP ' . $v, "php$v-fpm", '/^php' . preg_quote($v, '/') . '-[a-z0-9-]+$/'];
             }
         }
+        $pg = array_filter(array_map(static fn($f) => basename(dirname($f, 2)), glob('/usr/lib/postgresql/*/bin/postgres') ?: []), 'ctype_digit');
+        if ($pg) {                                                         // PostgreSQL add-on: the newest server version
+            sort($pg, SORT_NUMERIC);
+            $v = (string)end($pg);
+            $apt['postgresql'] = ['PostgreSQL ' . $v, "postgresql-$v", '/^(postgresql(-[0-9]+|-client-[0-9]+|-contrib|-common|-client-common)?|libpq5)$/'];
+        }
         $out = [];
         foreach ($apt as $k => [$label, $main, $rx]) {
             if (!isset($installed[$main])) {

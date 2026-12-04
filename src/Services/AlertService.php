@@ -169,6 +169,16 @@ final class AlertService
                 $sites["havoc-fpm-$id"] = true;
             }
         }
+        // PostgreSQL: "postgresql" is a wrapper that stays active; watch the cluster itself while PostgreSQL is enabled at boot
+        if (str_contains(self::run(['systemctl', 'show', 'postgresql', '-p', 'UnitFileState'])[1] ?? '', 'UnitFileState=enabled')) {
+            foreach (glob('/etc/postgresql/*/main') ?: [] as $dir) {
+                $v = basename(dirname($dir));
+                if (ctype_digit($v)) {
+                    $optional["postgresql@$v-main"] = "PostgreSQL $v";
+                    $sites["postgresql@$v-main"] = true;          // wanted whenever PostgreSQL is enabled
+                }
+            }
+        }
         $p = [];
         foreach ($core + $optional as $unit => $label) {
             [, $o] = self::run(['systemctl', 'show', $unit, '-p', 'LoadState', '-p', 'ActiveState', '-p', 'UnitFileState']);

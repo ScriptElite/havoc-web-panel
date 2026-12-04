@@ -56,6 +56,7 @@ $navGroups = [
         ['/addons/meilisearch', 'Meilisearch', 'search', 'admin', false, [], [], 'meilisearch'],
         ['/addons/memcached', 'Memcached', 'stack', 'admin', false, [], [], 'memcached'],
         ['/addons/nodejs', 'Node.js', 'hexagon', 'admin', false, [], [], 'nodejs'],
+        ['/addons/postgresql', 'PostgreSQL', 'db', 'admin', false, [], [], 'postgresql'],
     ]],
     ['panel', 'nav.g_panel', [
         ['/transfers', 'nav.transfers', 'transfer', 'admin'],
@@ -73,6 +74,7 @@ $navInstalled = static function (string $what): bool {
         'memcached' => is_file('/usr/bin/memcached'),
         'fail2ban' => is_file('/usr/bin/fail2ban-server'),
         'nodejs' => is_file('/usr/bin/node'),
+        'postgresql' => (bool)glob('/usr/lib/postgresql/*/bin/postgres'),
         default => true,
     };
 };

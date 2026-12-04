@@ -11,7 +11,7 @@ final class Actions
         'account.ensure', 'account.delete', 'domain.apply', 'domain.delete',
         'ssl.letsencrypt', 'ssl.precheck', 'ssl.install', 'mariadb.status', 'mariadb.tune', 'pma.status', 'pma.install', 'pma.uninstall', 'pma.ticket', 'pma.cleanup', 'pma.sso_setup', 'panel.port_status', 'panel.port_change', 'panel.port_confirm', 'panel.port_revert', 'log.read', 'log.list', 'log.clear', 'log.tail_many', 'log.cat', 'panel.update', 'panel.update_status', 'panel.update_check', 'app.wordpress', 'panel.hostname_ssl', 'panel.hostname_status', 'panel.proxy_apply', 'proc.list', 'proc.signal', 'transfer.sizes', 'transfer.export', 'transfer.export_delete', 'transfer.stage', 'transfer.import_files', 'transfer.import_db', 'transfer.patch', 'transfer.wp_replace', 'transfer.check', 'domain.rename', 'domain.rename_addresses', 'os.check', 'os.status', 'os.upgrade', 'preview.ensure', 'php.overview', 'php.install', 'php.remove',
         'app.provision', 'app.deploy', 'app.rollback', 'app.control', 'app.status', 'app.logs', 'app.http', 'app.exec', 'app.env', 'app.read_file', 'app.write_file', 'app.destroy', 'app.proxy_log',
-        'fs.cat', 'cron.apply', 'cron.run', 'cron.log', 'usage.scan', 'usage.fpm', 'traffic.scan', 'waf.status', 'waf.install', 'waf.apply', 'waf.log', 'redis.status', 'redis.set', 'redis.install', 'redis.uninstall', 'redis.key', 'addon.overview', 'addon.status', 'addon.install', 'addon.uninstall', 'memcached.set', 'memcached.flush', 'fail2ban.apply', 'fail2ban.ban', 'node.globals', 'meili.site_enable', 'meili.site_info', 'meili.site_rotate', 'meili.site_disable', 'meili.site_sizes', 'meili.site_import', 'meili.status', 'meili.install', 'meili.uninstall', 'meili.configure', 'meili.key',
+        'fs.cat', 'cron.apply', 'cron.run', 'cron.log', 'usage.scan', 'usage.fpm', 'traffic.scan', 'waf.status', 'waf.install', 'waf.apply', 'waf.log', 'redis.status', 'redis.set', 'redis.install', 'redis.uninstall', 'redis.key', 'addon.overview', 'addon.status', 'addon.install', 'addon.uninstall', 'memcached.set', 'memcached.flush', 'fail2ban.apply', 'fail2ban.ban', 'node.globals', 'pg.set', 'pg.db_create', 'pg.db_password', 'pg.db_drop', 'meili.site_enable', 'meili.site_info', 'meili.site_rotate', 'meili.site_disable', 'meili.site_sizes', 'meili.site_import', 'meili.status', 'meili.install', 'meili.uninstall', 'meili.configure', 'meili.key',
         'fw.status', 'fw.enable', 'fw.disable', 'fw.allow', 'fw.ban', 'fw.whitelist', 'fw.preset', 'fw.delete', 'dns.apply', 'dns.delete', 'ftp.create', 'ftp.update', 'ftp.password', 'ftp.delete', 'backup.create', 'backup.restore', 'backup.delete', 'backup.test', 'backup.about', 'fs.exec', 'db.create', 'db.drop', 'db.password', 'db.remote', 'db.bind', 'db.info', 'db.processlist', 'db.kill',
     ];
 
@@ -1096,6 +1096,10 @@ final class Actions
     public function addon_uninstall(array $a): array { return Addons::uninstall($a); }
     public function memcached_set(array $a): array { return Addons::memcachedSet($a); }
     public function memcached_flush(array $a): array { return Addons::memcachedFlush(); }
+    public function pg_set(array $a): array { return Addons::pgSet($a); }
+    public function pg_db_create(array $a): array { return Addons::pgDbCreate($a); }
+    public function pg_db_password(array $a): array { return Addons::pgDbPassword($a); }
+    public function pg_db_drop(array $a): array { return Addons::pgDbDrop($a); }
     public function fail2ban_apply(array $a): array { return Addons::f2bApply($a); }
     public function fail2ban_ban(array $a): array { return Addons::f2bBan($a); }
     public function node_globals(array $a): array { return Addons::nodeGlobals($a); }
