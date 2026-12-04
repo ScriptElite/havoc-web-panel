@@ -78,26 +78,58 @@ $fmtT = static function (?int $sec): string {
   <h2 class="h2"><?= e(t('app.env')) ?></h2>
   <p class="text-sm text-slate-500"><?= e(t('app.env_intro')) ?></p>
   <form method="post" action="/apps/<?= e($app['name']) ?>/env" class="mt-3 space-y-3"><?= csrf_field() ?>
-    <?php if ($env_keys): ?>
-      <div><p class="mb-1 text-xs font-medium text-slate-500"><?= e(t('app.env_current')) ?></p>
-        <div class="flex flex-wrap gap-2"><?php foreach ($env_keys as $k): ?>
-          <label class="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-2 py-1 text-xs dark:border-slate-700">
-            <span class="font-mono"><?= e($k) ?></span> = <span class="text-slate-400">••••</span>
-            <?php if (!in_array($k, ['PORT', 'ADDR'], true)): ?><input type="checkbox" name="unset[]" value="<?= e($k) ?>" title="<?= e(t('app.env_remove')) ?>"><?php endif; ?>
-          </label>
-        <?php endforeach; ?></div>
-        <p class="mt-1 text-xs text-slate-500"><?= e(t('app.env_unset_hint')) ?></p></div>
-    <?php endif; ?>
-    <div data-env-rows class="space-y-2">
-      <div class="flex gap-2"><input class="input font-mono" name="env[0][key]" placeholder="KEY" pattern="[A-Z_][A-Z0-9_]*" autocomplete="off" spellcheck="false">
+    <div data-env-rows data-value="<?= e(t('app.env_value')) ?>" class="space-y-2">
+      <div class="flex gap-2"><input class="input font-mono" name="env[0][key]" placeholder="KEY" pattern="[A-Z_][A-Z0-9_]*" title="<?= e(t('app.env_key_hint')) ?>" autocomplete="off" spellcheck="false">
         <input class="input" name="env[0][value]" placeholder="<?= e(t('app.env_value')) ?>" autocomplete="off" spellcheck="false"></div>
     </div>
     <button type="button" class="link text-xs" data-env-add><?= e(t('app.env_add')) ?></button>
     <div class="flex flex-wrap items-center gap-3 pt-2">
       <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="restart" value="1"> <?= e(t('app.env_restart')) ?></label>
-      <button class="btn"><?= e(t('common.save')) ?></button>
+      <button class="btn"><?= e(t('app.env_save_btn')) ?></button>
     </div>
   </form>
+
+  <div class="mt-6 border-t border-slate-100 pt-4 dark:border-slate-800">
+    <h3 class="mb-2 text-sm font-semibold text-slate-700 dark:text-slate-200"><?= e(t('app.env_list')) ?> <span class="font-normal text-slate-400">(<?= count($env_keys) ?>)</span></h3>
+    <?php if (!$env_keys): ?>
+      <p class="text-sm text-slate-500"><?= e(t('app.env_none')) ?></p>
+    <?php else: ?>
+    <div class="overflow-x-auto"><table class="table text-sm" data-env-table data-reveal="/apps/<?= e($app['name']) ?>/env/" data-show="<?= e(t('app.env_show')) ?>" data-hide="<?= e(t('app.env_hide')) ?>">
+      <thead><tr><th><?= e(t('app.env_name')) ?></th><th class="w-full"><?= e(t('app.env_val_col')) ?></th><th></th></tr></thead>
+      <tbody>
+      <?php foreach ($env_keys as $k): $managed = in_array($k, ['PORT', 'ADDR'], true);
+          $fresh = in_array($k, $env_changed['added'] ?? [], true) ? 'app.env_badge_new' : (in_array($k, $env_changed['updated'] ?? [], true) ? 'app.env_badge_updated' : null); ?>
+        <tr data-env-row="<?= e($k) ?>"<?= $fresh ? ' class="bg-emerald-50/60 dark:bg-emerald-500/5"' : '' ?>>
+          <td class="whitespace-nowrap font-mono font-medium"><?= e($k) ?>
+            <?php if ($fresh): ?><span class="badge badge-ok ml-1 font-sans"><?= e(t($fresh)) ?></span><?php endif; ?>
+            <?php if ($managed): ?><span class="badge ml-1 font-sans"><?= e(t('app.env_managed')) ?></span><?php endif; ?></td>
+          <td class="max-w-0"><code class="block truncate text-xs text-slate-500" data-env-val>••••••••</code></td>
+          <td class="whitespace-nowrap text-right">
+            <button type="button" class="btn-ghost border border-slate-300 px-2 py-1 text-xs dark:border-slate-700" data-env-show><?= e(t('app.env_show')) ?></button>
+            <?php if (!$managed): ?>
+            <button type="button" class="btn-ghost border border-slate-300 px-2 py-1 text-xs dark:border-slate-700" data-env-edit><?= e(t('common.edit')) ?></button>
+            <form class="inline" method="post" action="/apps/<?= e($app['name']) ?>/env" data-confirm="<?= e(t('app.env_delete_confirm', ['key' => $k])) ?>"><?= csrf_field() ?>
+              <input type="hidden" name="unset[]" value="<?= e($k) ?>">
+              <button class="btn-ghost border border-rose-300 px-2 py-1 text-xs text-rose-600 dark:border-rose-500/40 dark:text-rose-400"><?= e(t('common.delete')) ?></button></form>
+            <?php endif; ?>
+          </td>
+        </tr>
+        <?php if (!$managed): ?>
+        <tr data-env-edit-row hidden><td colspan="3">
+          <form method="post" action="/apps/<?= e($app['name']) ?>/env" class="flex flex-wrap items-center gap-2"><?= csrf_field() ?>
+            <input type="hidden" name="env[0][key]" value="<?= e($k) ?>">
+            <span class="font-mono text-xs text-slate-500"><?= e($k) ?> =</span>
+            <input class="input min-w-0 flex-1 font-mono text-xs" name="env[0][value]" placeholder="<?= e(t('app.env_new_value')) ?>" autocomplete="off" spellcheck="false" required>
+            <label class="flex items-center gap-1.5 text-xs"><input type="checkbox" name="restart" value="1"> <?= e(t('app.env_restart_short')) ?></label>
+            <button class="btn px-3 py-1 text-xs"><?= e(t('common.save')) ?></button>
+            <button type="button" class="link text-xs" data-env-cancel><?= e(t('common.cancel')) ?></button>
+          </form></td></tr>
+        <?php endif; ?>
+      <?php endforeach; ?>
+      </tbody>
+    </table></div>
+    <?php endif; ?>
+  </div>
 </section>
 
 <section class="card mb-6">

@@ -201,6 +201,7 @@ return static function (Router $r): void {
     $r->post('/apps/{name}/control', [AppController::class, 'control'], ['admin']);
     $r->post('/apps/{name}/rollback', [AppController::class, 'rollback'], ['admin']);
     $r->post('/apps/{name}/env', [AppController::class, 'setEnv'], ['admin']);
+    $r->post('/apps/{name}/env/{key}/reveal', [AppController::class, 'envReveal'], ['admin']);
     $r->post('/apps/{name}/destroy', [AppController::class, 'destroy'], ['admin']);
     $r->get('/server/mysql', [DbProcessController::class, 'index'], ['admin']);
     $r->get('/server/mysql.json', [DbProcessController::class, 'list'], ['admin']);

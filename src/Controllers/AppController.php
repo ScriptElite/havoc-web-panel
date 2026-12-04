@@ -34,8 +34,10 @@ final class AppController extends Controller
         }
         $app = WebAppService::require($this->user(), $name);
         $d = DB::one('SELECT id, name, ssl_mode FROM domains WHERE id = ?', [$app['domain_id']]);
+        $changed = $_SESSION['env_changed'] ?? ['added' => [], 'updated' => []];
+        unset($_SESSION['env_changed']);
         return view('apps/show', ['app' => $app, 's' => $s, 'domain' => $d,
-            'env_keys' => WebAppService::envKeys($this->user(), $name),
+            'env_keys' => WebAppService::envKeys($this->user(), $name), 'env_changed' => $changed,
             'upload' => UploadService::recent((int)$app['domain_id'])]);
     }
 
@@ -110,20 +112,56 @@ final class AppController extends Controller
     {
         $name = $this->param('name');
         $set = [];
+        $empty = [];
         foreach ($this->req->post('env', []) ?: [] as $row) {
             $k = trim((string)($row['key'] ?? ''));
-            if ($k !== '' && ($row['value'] ?? '') !== '') {
-                $set[$k] = (string)$row['value'];
+            $v = (string)($row['value'] ?? '');
+            if ($k === '') {
+                continue;
             }
+            if ($v === '') {
+                $empty[] = ['key' => mb_substr($k, 0, 64), 'reason' => 'empty'];
+                continue;
+            }
+            $set[$k] = $v;
         }
-        $unset = array_filter(array_map('trim', (array)($this->req->post('unset', []) ?: [])));
+        $unset = array_values(array_filter(array_map('trim', (array)($this->req->post('unset', []) ?: []))));
         try {
-            WebAppService::setEnv($this->user(), $name, $set, $unset, $this->req->post('restart') === '1');
-            $this->flash('success', t('app.env_saved'));
+            $r = WebAppService::setEnv($this->user(), $name, $set, $unset, $this->req->post('restart') === '1');
         } catch (\Throwable $e) {
             $this->flash('error', $e->getMessage());
+            return $this->to('/apps/' . $name . '#env');
         }
+        $parts = [];
+        foreach (['added', 'updated', 'removed'] as $what) {
+            if (!empty($r[$what])) {
+                $parts[] = t('app.env_' . $what, ['keys' => implode(', ', $r[$what])]);
+            }
+        }
+        if ($parts) {
+            $this->flash('success', t('app.env_saved_detail', ['parts' => implode(' · ', $parts)]) . ' '
+                . t(!empty($r['restarted']) ? 'app.env_restarted' : 'app.env_pending'));
+        }
+        $skipped = array_merge($empty, (array)($r['skipped'] ?? []));
+        if ($skipped) {
+            $this->flash('error', t('app.env_skipped', ['items' => implode('; ', array_map(
+                static fn($x) => t('app.env_r_' . $x['reason'], ['key' => $x['key']]), $skipped))]));
+        }
+        if (!$parts && !$skipped) {
+            $this->flash('success', t('app.env_nochange'));
+        }
+        $_SESSION['env_changed'] = ['added' => (array)($r['added'] ?? []), 'updated' => (array)($r['updated'] ?? [])];
         return $this->to('/apps/' . $name . '#env');
+    }
+
+    /** JSON: one variable's value for Show / Edit (admin, audit-logged). */
+    public function envReveal(): Response
+    {
+        try {
+            return Response::json(['value' => WebAppService::envValue($this->user(), $this->param('name'), $this->param('key'))]);
+        } catch (\Throwable $e) {
+            return Response::json(['error' => $e->getMessage()], 422);
+        }
     }
 
     /** Live log viewer (JSON). */

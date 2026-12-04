@@ -179,6 +179,15 @@ final class WebAppService
         return Ctl::call('app.env', ['name' => $a['name']], 30)['keys'] ?? [];
     }
 
+    /** One value, for the admin's explicit Show / Edit in the panel; audit-logged. The connector never calls this. */
+    public static function envValue(array $actor, string $name, string $key): string
+    {
+        $a = self::require($actor, $name);
+        $v = (string)(Ctl::call('app.env_value', ['name' => $a['name'], 'key' => $key], 30)['value'] ?? '');
+        Audit::log('app.env_reveal', $a['name'], ['key' => $key], $actor);
+        return $v;
+    }
+
     public static function setEnv(array $actor, string $name, array $set, array $unset, bool $restart): array
     {
         $a = self::require($actor, $name);
