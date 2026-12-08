@@ -5,12 +5,15 @@ umask 022
 DIR=/opt/havoc-pma
 STATE=/var/lib/havoc-pma
 
-# PHP for phpMyAdmin: prefer 8.3 (best tested with phpMyAdmin 5.2), needs php-fpm + mysqli
+# PHP for phpMyAdmin (needs php-fpm + mysqli): the version it already runs on (an update keeps it), else the panel's
+# version, else the newest installed one (Configuration > PHP versions can move it later)
 PHPV=""
-for v in 8.3 8.2 8.4 8.1; do
+cur() { sed -n 's#.*/usr/sbin/php-fpm\([0-9]\.[0-9]\).*#\1#p' "$1" 2>/dev/null | head -1; }
+for v in $(cur /etc/systemd/system/havoc-pma-fpm.service) $(cur /etc/systemd/system/havoc-panel-fpm.service) \
+         $(ls /usr/sbin/php-fpm[0-9].[0-9] 2>/dev/null | grep -oE '[0-9]\.[0-9]$' | sort -rV); do
   if [ -x "/usr/sbin/php-fpm$v" ] && [ -f "/etc/php/$v/mods-available/mysqli.ini" ]; then PHPV=$v; break; fi
 done
-[ -n "$PHPV" ] || { echo "No PHP-FPM version with the mysqli extension is installed (apt install php8.3-fpm php8.3-mysql)"; exit 1; }
+[ -n "$PHPV" ] || { echo "No PHP-FPM version with the mysqli extension is installed (Configuration > PHP versions installs one with it)"; exit 1; }
 for ext in mbstring xml zip; do
   [ -f "/etc/php/$PHPV/mods-available/$ext.ini" ] || echo "Note: php$PHPV-$ext is not installed; some phpMyAdmin features will be limited."
 done

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Havoc WEB Panel installer - Debian 12 (bookworm) / Debian 13 (trixie)
 #   git clone <repository URL> havoc-web-panel && cd havoc-web-panel && sudo bash install/install.sh
-# Options (env): HAVOC_WEBSERVER=nginx|ols|lsws (lsws: HAVOC_LSWS_LICENSE=<serial>, default TRIAL)  HAVOC_PHP_VERSIONS="8.1 8.2 8.3 8.4"  HAVOC_PORT=2087
+# Options (env): HAVOC_WEBSERVER=nginx|ols|lsws (lsws: HAVOC_LSWS_LICENSE=<serial>, default TRIAL)  HAVOC_PHP_VERSIONS="8.5 8.6"  HAVOC_PORT=2087
 #                HAVOC_TARBALL=<https URL of havoc-panel.tar.gz>  HAVOC_UPDATE_REPO=<owner/repo on GitHub for self-update>
 set -euo pipefail
 export DEBIAN_FRONTEND=noninteractive
@@ -11,9 +11,9 @@ export DEBIAN_FRONTEND=noninteractive
 case "${VERSION_ID:-}" in 12|13) ;; *) echo "Unsupported OS (need Debian 12 or 13)."; exit 1;; esac
 CODENAME="$VERSION_CODENAME"
 WEBSERVER="${HAVOC_WEBSERVER:-nginx}"
-PHP_VERSIONS="${HAVOC_PHP_VERSIONS:-8.1 8.2 8.3 8.4}"
+PHP_VERSIONS="${HAVOC_PHP_VERSIONS:-8.5 8.6}"
 PORT="${HAVOC_PORT:-2087}"
-[ "$VERSION_ID" = 12 ] && PV=8.2 || PV=8.4          # PHP that runs the panel itself
+PV=8.5                                              # PHP that runs the panel itself (Sury packages)
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")/.." 2>/dev/null && pwd || true)"
 log() { echo -e "\n\033[1;36m==>\033[0m $*"; }
 
@@ -21,7 +21,7 @@ log "Base packages"
 apt-get update -y
 apt-get install -y curl ca-certificates gnupg openssl rsync tar certbot mariadb-server redis-server logrotate sudo lsb-release cron rclone tar openssh-server pure-ftpd bind9 bind9-utils ufw
 
-log "PHP repository (Sury) for PHP 8.1-8.4"
+log "PHP repository (Sury)"
 curl -fsSLo /tmp/sury.deb https://packages.sury.org/debsuryorg-archive-keyring.deb
 dpkg -i /tmp/sury.deb
 echo "deb [signed-by=/usr/share/keyrings/debsuryorg-archive-keyring.gpg] https://packages.sury.org/php/ $CODENAME main" > /etc/apt/sources.list.d/php-sury.list
@@ -30,9 +30,12 @@ apt-get update -y
 log "PHP: panel runtime $PV + hosting versions ($PHP_VERSIONS)"
 apt-get install -y "php$PV-cli" "php$PV-fpm" "php$PV-sqlite3" "php$PV-mbstring" "php$PV-curl" "php$PV-xml" "php$PV-zip"
 for v in $PHP_VERSIONS; do
-  apt-get install -y "php$v-fpm" "php$v-cli" "php$v-mysql" "php$v-curl" "php$v-gd" "php$v-mbstring" "php$v-xml" \
-    "php$v-zip" "php$v-intl" "php$v-bcmath" "php$v-opcache" || echo "WARN: php$v not fully installed"
-  apt-get install -y "php$v-redis" || echo "Note: php$v-redis not available"   # client for the shared Redis
+  apt-get install -y "php$v-fpm" "php$v-cli" || { echo "WARN: PHP $v could not be installed"; continue; }
+  # extensions one by one: not every version has every package (8.5+: OPcache is built in; redis = shared Redis client)
+  for e in mysql curl gd mbstring xml zip intl bcmath opcache redis; do
+    apt-cache show "php$v-$e" >/dev/null 2>&1 || continue
+    apt-get install -y "php$v-$e" >/dev/null || echo "Note: php$v-$e could not be installed"
+  done
   # per-domain FPM masters (havoc-fpm-<id>) replace the distro pools
   systemctl disable --now "php$v-fpm" 2>/dev/null || true
 done
@@ -62,7 +65,7 @@ else
   tar -xzf /tmp/havoc.tgz -C /opt/havoc --strip-components=1
 fi
 chown -R root:root /opt/havoc
-chmod 750 /opt/havoc/ctl/havocctl /opt/havoc/bin/havoc-update /opt/havoc/bin/havoc-os-upgrade /opt/havoc/bin/havoc-meili-install /opt/havoc/bin/havoc-redis-job /opt/havoc/bin/havoc-addon-job /opt/havoc/bin/havoc-pma-install /opt/havoc/bin/havoc-ws-install
+chmod 750 /opt/havoc/ctl/havocctl /opt/havoc/bin/havoc-update /opt/havoc/bin/havoc-os-upgrade /opt/havoc/bin/havoc-meili-install /opt/havoc/bin/havoc-redis-job /opt/havoc/bin/havoc-addon-job /opt/havoc/bin/havoc-pma-install /opt/havoc/bin/havoc-ws-install /opt/havoc/bin/havoc-fcgi-check
 chmod 755 /opt/havoc/bin/havoc-cronwrap /opt/havoc/ctl/fsworker
 chmod 755 /opt/havoc/bin/havoc
 

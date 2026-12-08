@@ -12,7 +12,7 @@ sudo bash install/install.sh
 # or from a hosted release tarball
 curl -fsSL https://YOUR-HOST/install.sh | sudo HAVOC_TARBALL=https://YOUR-HOST/havoc-panel.tar.gz bash
 ```
-Options: `HAVOC_WEBSERVER=nginx|ols|lsws` (with `HAVOC_LSWS_LICENSE=<serial>`, default trial), `HAVOC_PHP_VERSIONS="8.1 8.2 8.3 8.4"`, `HAVOC_PORT=2087`.
+Options: `HAVOC_WEBSERVER=nginx|ols|lsws` (with `HAVOC_LSWS_LICENSE=<serial>`, default trial), `HAVOC_PHP_VERSIONS="8.5 8.6"` (the panel itself runs on PHP 8.5), `HAVOC_PORT=2087`.
 The installer prints the panel URL and a random admin password. Panel: `https://SERVER_IP:2087`.
 
 ### Claude connector (MCP) and one-click WordPress
@@ -189,7 +189,8 @@ browser ──HTTPS──> havoc-panel-nginx ──> havoc-panel-fpm (user: havo
 * OpenLiteSpeed/LiteSpeed WAF is not wired yet.
 
 ## PHP versions
-* Configuration → PHP versions. Helper actions `php.overview` (`dpkg-query php*-fpm`, `apt-cache pkgnames php`, the panel's version from `havoc-panel-fpm.service`, the CLI default from `/usr/bin/php`), `php.install` / `php.remove` → `havoc-os-upgrade php-install|php-remove X.Y` (unit `havoc-os-update`, log `/var/log/havoc/os-update.log`). Supported versions: `Validator::PHP_VERSIONS` (7.4, 8.0–8.6); support dates: `PhpVersionService::SUPPORT`.
+* Configuration → PHP versions: every version 7.0–8.6 (`Validator::PHP_VERSIONS`, support dates in `PhpVersionService::SUPPORT`) as installed / can be installed / no packages for this system. Helper actions `php.overview` (`dpkg-query php*-fpm`, `apt-cache pkgnames php`, the panel's version from `havoc-panel-fpm.service`, phpMyAdmin's from `havoc-pma-fpm.service`, the CLI default from `/usr/bin/php`), `php.install` / `php.remove` / `php.panel` / `php.pma` → `havoc-os-upgrade php-install|php-remove|php-panel|php-pma X.Y` (unit `havoc-os-update`, log `/var/log/havoc/os-update.log`). Install adds the usual extensions one by one (`json` too for 7.x; 8.5+ has OPcache built in). Remove refuses the panel's, the CLI default's and phpMyAdmin's version and any version a site uses.
+* Moving the panel (`php-panel`, PHP 8.2+): installs `cli fpm sqlite3 mbstring curl xml zip` for the version if missing, checks the CLI has `pdo_sqlite mbstring curl zip dom sodium posix openssl` and that `/etc/havoc/php-fpm.conf` passes `php-fpmX.Y -t`, rewrites `havoc-panel-fpm.service`, restarts it and checks `/login` over FastCGI on `/run/havoc-panel.sock` (`bin/havoc-fcgi-check`, 20 s) — on failure the unit is put back. Then `update-alternatives --set php` and `havocctl php.overview` through the new CLI (the root helper and the timers use `/usr/bin/php`); if that fails the CLI default is put back. Moving phpMyAdmin (`php-pma`, PHP 7.2+, needs mysqli): same pattern with `havoc-pma-fpm.service` and `/opt/havoc-pma/index.php` over `/run/havoc-pma.sock` (Nginx would only return the panel login). `havoc-pma-install` keeps phpMyAdmin's current version on update, else uses the panel's, else the newest with mysqli.
 * Removal is refused for the panel's version, the CLI default, the last installed version, versions any site uses (also suspended ones; checked in the panel, the helper and the script via `havoc-fpm-*.service`), and when `apt-get -s purge php X.Y-*` would remove any other package.
 
 ## Applications

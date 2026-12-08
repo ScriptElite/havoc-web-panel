@@ -9,7 +9,7 @@ final class Actions
     public const ALLOWED = [
         'webserver.detect', 'webserver.install', 'webserver.prepare', 'webserver.activate', 'webserver.tuning', 'webserver.tune', 'webserver.cache_purge', 'server.resources', 'php.list', 'php.extensions', 'service.list', 'service.control',
         'account.ensure', 'account.delete', 'domain.apply', 'domain.delete',
-        'ssl.letsencrypt', 'ssl.precheck', 'ssl.install', 'mariadb.status', 'mariadb.tune', 'pma.status', 'pma.install', 'pma.uninstall', 'pma.ticket', 'pma.cleanup', 'pma.sso_setup', 'panel.port_status', 'panel.port_change', 'panel.port_confirm', 'panel.port_revert', 'log.read', 'log.list', 'log.clear', 'log.tail_many', 'log.cat', 'panel.update', 'panel.update_status', 'panel.update_check', 'app.wordpress', 'panel.hostname_ssl', 'panel.hostname_status', 'panel.proxy_apply', 'proc.list', 'proc.signal', 'transfer.sizes', 'transfer.export', 'transfer.export_delete', 'transfer.stage', 'transfer.import_files', 'transfer.import_db', 'transfer.patch', 'transfer.wp_replace', 'transfer.check', 'domain.rename', 'domain.rename_addresses', 'os.check', 'os.status', 'os.upgrade', 'preview.ensure', 'php.overview', 'php.install', 'php.remove',
+        'ssl.letsencrypt', 'ssl.precheck', 'ssl.install', 'mariadb.status', 'mariadb.tune', 'pma.status', 'pma.install', 'pma.uninstall', 'pma.ticket', 'pma.cleanup', 'pma.sso_setup', 'panel.port_status', 'panel.port_change', 'panel.port_confirm', 'panel.port_revert', 'log.read', 'log.list', 'log.clear', 'log.tail_many', 'log.cat', 'panel.update', 'panel.update_status', 'panel.update_check', 'app.wordpress', 'panel.hostname_ssl', 'panel.hostname_status', 'panel.proxy_apply', 'proc.list', 'proc.signal', 'transfer.sizes', 'transfer.export', 'transfer.export_delete', 'transfer.stage', 'transfer.import_files', 'transfer.import_db', 'transfer.patch', 'transfer.wp_replace', 'transfer.check', 'domain.rename', 'domain.rename_addresses', 'os.check', 'os.status', 'os.upgrade', 'preview.ensure', 'php.overview', 'php.install', 'php.remove', 'php.panel', 'php.pma',
         'app.provision', 'app.deploy', 'app.rollback', 'app.control', 'app.status', 'app.logs', 'app.http', 'app.exec', 'app.env', 'app.env_value', 'app.read_file', 'app.write_file', 'app.destroy', 'app.proxy_log',
         'fs.cat', 'cron.apply', 'cron.run', 'cron.log', 'usage.scan', 'usage.fpm', 'traffic.scan', 'waf.status', 'waf.install', 'waf.apply', 'waf.log', 'redis.status', 'redis.set', 'redis.install', 'redis.uninstall', 'redis.key', 'addon.overview', 'addon.status', 'addon.install', 'addon.uninstall', 'memcached.set', 'memcached.flush', 'fail2ban.apply', 'fail2ban.ban', 'node.globals', 'pg.set', 'pg.db_create', 'pg.db_password', 'pg.db_drop', 'meili.site_enable', 'meili.site_info', 'meili.site_rotate', 'meili.site_disable', 'meili.site_sizes', 'meili.site_import', 'meili.status', 'meili.install', 'meili.uninstall', 'meili.configure', 'meili.key',
         'fw.status', 'fw.enable', 'fw.disable', 'fw.allow', 'fw.ban', 'fw.whitelist', 'fw.preset', 'fw.delete', 'dns.apply', 'dns.delete', 'ftp.create', 'ftp.update', 'ftp.password', 'ftp.delete', 'backup.create', 'backup.restore', 'backup.delete', 'backup.test', 'backup.about', 'fs.exec', 'db.create', 'db.drop', 'db.password', 'db.remote', 'db.bind', 'db.info', 'db.processlist', 'db.kill',
@@ -152,7 +152,11 @@ final class Actions
             }
             if ($ok) {
                 $ctx = stream_context_create(['http' => ['timeout' => 5, 'ignore_errors' => true, 'follow_location' => 0]]);
-                $ok = @file_get_contents('http://127.0.0.1/', false, $ctx, 0, 1) !== false || !empty($http_response_header);
+                $got = @file_get_contents('http://127.0.0.1/', false, $ctx, 0, 1) !== false;
+                if (function_exists('http_get_last_response_headers')) {   // PHP 8.4+; the magic variable is deprecated from 8.5
+                    $http_response_header = http_get_last_response_headers() ?? [];
+                }
+                $ok = $got || !empty($http_response_header);
                 $why = $ok ? '' : 'no HTTP answer on port 80';
             } else {
                 $why = 'the service did not start or does not listen on port 80';
@@ -683,7 +687,11 @@ final class Actions
     {
         $ctx = stream_context_create(['http' => ['method' => 'HEAD', 'timeout' => 15, 'follow_location' => 0, 'ignore_errors' => true,
             'header' => "User-Agent: Havoc-WEB-Panel\r\n"]]);
-        if (@file_get_contents("https://github.com/$repo/releases/latest", false, $ctx) === false && empty($http_response_header)) {
+        $got = @file_get_contents("https://github.com/$repo/releases/latest", false, $ctx) !== false;
+        if (function_exists('http_get_last_response_headers')) {   // PHP 8.4+; the magic variable is deprecated from 8.5
+            $http_response_header = http_get_last_response_headers() ?? [];
+        }
+        if (!$got && empty($http_response_header)) {
             return false;
         }
         foreach ($http_response_header ?? [] as $h) {
@@ -704,6 +712,9 @@ final class Actions
         $ctx = stream_context_create(['http' => ['timeout' => 15, 'ignore_errors' => true,
             'header' => "Accept: application/vnd.github+json\r\nUser-Agent: Havoc-WEB-Panel\r\n"]]);
         $body = @file_get_contents("https://api.github.com/repos/$repo/releases/latest", false, $ctx, 0, 2000000);
+        if (function_exists('http_get_last_response_headers')) {   // PHP 8.4+; the magic variable is deprecated from 8.5
+            $http_response_header = http_get_last_response_headers() ?? [];
+        }
         $code = 0;
         foreach ($http_response_header ?? [] as $h) {
             if (preg_match('#^HTTP/\S+ (\d{3})#', $h, $m)) {
@@ -1088,6 +1099,8 @@ final class Actions
     public function php_overview(array $a): array { return PhpVersions::overview(); }
     public function php_install(array $a): array { return PhpVersions::install($a); }
     public function php_remove(array $a): array { return PhpVersions::remove($a); }
+    public function php_panel(array $a): array { return PhpVersions::panel($a); }
+    public function php_pma(array $a): array { return PhpVersions::pma($a); }
     public function os_status(array $a): array { return OsUpdates::status(); }
     public function os_upgrade(array $a): array { return OsUpdates::upgrade($a); }
     public function domain_rename_addresses(array $a): array { return Rename::addresses($a); }

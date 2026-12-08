@@ -1,0 +1,55 @@
+#!/usr/bin/env php
+<?php
+// Havoc WEB Panel: sends one GET request straight to a PHP-FPM socket (FastCGI) and prints the HTTP status the script
+// answered with (000 when nothing usable came back). Used to check the panel's and phpMyAdmin's FPM after moving them to
+// another PHP version, without going through Nginx (phpMyAdmin sits behind the panel's login there).
+//   havoc-fcgi-check SOCKET SCRIPT_FILENAME [REQUEST_URI]
+declare(strict_types=1);
+
+[, $sock, $file] = $argv + [null, null, null];
+$uri = $argv[3] ?? '/';
+if (!$sock || !$file) {
+    fwrite(STDERR, "usage: havoc-fcgi-check SOCKET SCRIPT_FILENAME [REQUEST_URI]\n");
+    exit(64);
+}
+$s = @stream_socket_client('unix://' . $sock, $errno, $errstr, 10);
+if (!$s) {
+    fwrite(STDERR, "cannot connect to $sock: $errstr\n");
+    echo "000\n";
+    exit(1);
+}
+stream_set_timeout($s, 60);
+$record = static fn(int $type, string $body): string => pack('CCnnCC', 1, $type, 1, strlen($body), 0, 0) . $body;
+$len = static fn(int $n): string => $n < 128 ? chr($n) : pack('N', $n | 0x80000000);
+$params = '';
+foreach ([
+    'GATEWAY_INTERFACE' => 'CGI/1.1', 'SERVER_PROTOCOL' => 'HTTP/1.1', 'REQUEST_METHOD' => 'GET',
+    'SCRIPT_FILENAME' => $file, 'SCRIPT_NAME' => '/' . basename($file), 'REQUEST_URI' => $uri,
+    'DOCUMENT_URI' => $uri, 'QUERY_STRING' => '', 'DOCUMENT_ROOT' => dirname($file), 'HTTPS' => 'on',
+    'SERVER_NAME' => 'localhost', 'SERVER_PORT' => '443', 'HTTP_HOST' => 'localhost', 'REMOTE_ADDR' => '127.0.0.1',
+    'REMOTE_PORT' => '50000', 'HTTP_USER_AGENT' => 'havoc-fcgi-check',
+] as $k => $v) {
+    $params .= $len(strlen($k)) . $len(strlen($v)) . $k . $v;
+}
+// BEGIN_REQUEST (responder, no keep-alive), PARAMS, end of PARAMS, empty STDIN
+fwrite($s, $record(1, pack('nCx5', 1, 0)) . $record(4, $params) . $record(4, '') . $record(5, ''));
+$out = '';
+while (true) {
+    $h = stream_get_contents($s, 8);
+    if ($h === false || strlen($h) < 8) {
+        break;
+    }
+    $r = unpack('Cversion/Ctype/nid/nlength/Cpadding/Creserved', $h);
+    $body = $r['length'] ? (string)stream_get_contents($s, $r['length']) : '';
+    if ($r['padding']) {
+        stream_get_contents($s, $r['padding']);
+    }
+    if ($r['type'] === 6) {          // STDOUT
+        $out .= $body;
+    } elseif ($r['type'] === 3) {    // END_REQUEST
+        break;
+    }
+}
+fclose($s);
+$head = ($p = strpos($out, "\r\n\r\n")) !== false ? substr($out, 0, $p) : '';
+echo $out === '' ? '000' : (preg_match('/^Status:\s*(\d{3})/mi', $head, $m) ? $m[1] : '200'), "\n";

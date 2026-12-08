@@ -122,7 +122,7 @@ final class ServerController extends Controller
             $o = PhpVersionService::overview();
         } catch (\Throwable $e) {
             $this->flash('error', $e->getMessage());
-            $o = ['installed' => [], 'available' => [], 'panel' => '', 'cli' => ''];
+            $o = ['installed' => [], 'available' => [], 'rows' => [], 'panel' => '', 'cli' => '', 'pma' => ''];
         }
         return view('server/php', ['o' => $o, 's' => SystemUpdateService::status()]);
     }
@@ -135,6 +135,16 @@ final class ServerController extends Controller
     public function phpRemove(): Response
     {
         return $this->phpJob(fn(string $v) => PhpVersionService::remove($this->user(), $v), 'phpv.remove_started');
+    }
+
+    public function phpPanel(): Response
+    {
+        return $this->phpJob(fn(string $v) => PhpVersionService::panel($this->user(), $v), 'phpv.panel_started');
+    }
+
+    public function phpPma(): Response
+    {
+        return $this->phpJob(fn(string $v) => PhpVersionService::pma($this->user(), $v), 'phpv.pma_started');
     }
 
     private function phpJob(callable $fn, string $msg): Response

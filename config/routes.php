@@ -219,6 +219,8 @@ return static function (Router $r): void {
     $r->get('/server/php', [ServerController::class, 'phpVersions'], ['admin']);
     $r->post('/server/php/install', [ServerController::class, 'phpInstall'], ['admin']);
     $r->post('/server/php/remove', [ServerController::class, 'phpRemove'], ['admin']);
+    $r->post('/server/php/panel', [ServerController::class, 'phpPanel'], ['admin']);
+    $r->post('/server/php/pma', [ServerController::class, 'phpPma'], ['admin']);
     $r->post('/server/php/dismiss', [ServerController::class, 'phpDismiss'], ['admin']);
     $r->get('/server/webserver', [WebServerController::class, 'index'], ['admin']);
     $r->get('/server/webserver/settings', [WebServerController::class, 'settings'], ['admin']);
