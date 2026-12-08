@@ -10,7 +10,7 @@ Manage websites, PHP versions, SSL, databases, files, backups, DNS, FTP/SFTP, fi
 from one clean interface, or simply ask Claude to do it. No license fees, ever.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0b7fa0.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.12.5-0b7fa0.svg)
+![Version](https://img.shields.io/badge/version-0.12.6-0b7fa0.svg)
 ![PHP](https://img.shields.io/badge/PHP-8.2%2B-777bb4.svg)
 ![Debian](https://img.shields.io/badge/Debian-12%20%7C%2013-a81d33.svg)
 ![Status](https://img.shields.io/badge/status-beta-f59e0b.svg)
@@ -62,7 +62,7 @@ Contributions back to the project are very welcome, but never required.
 ### 🌐 Websites
 - Domains, subdomains, addon domains, aliases (parked) and redirects
 - **One-click WordPress** (own database, admin account, language of your choice)
-- **Per-site PHP version** (8.1 – 8.4), extensions, OPcache and `php.ini` settings
+- **Per-site PHP version** (any of 7.0 – 8.6 installed from Configuration → PHP versions), extensions, OPcache and `php.ini` settings
 - Every site runs in its **own PHP-FPM process** under its own Linux user
 - **Automatic Let's Encrypt SSL** when a domain is added, plus renewals, custom certificates and Cloudflare Origin certificates
 - Force HTTPS, HSTS, per-site Nginx rules with validation
@@ -222,7 +222,7 @@ PANEL=https://panel.example.com:2087
 curl -H "Authorization: Bearer $TOKEN" $PANEL/api/v1/me
 curl -H "Authorization: Bearer $TOKEN" $PANEL/api/v1/domains
 curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
-     -d '{"name":"shop.example.com","php_version":"8.4"}' $PANEL/api/v1/domains
+     -d '{"name":"shop.example.com","php_version":"8.5"}' $PANEL/api/v1/domains
 ```
 
 | Method | Path | What it does |
@@ -275,14 +275,14 @@ Log in, change the password and turn on two-factor authentication under **Settin
 Options are passed as environment variables:
 
 ```bash
-sudo HAVOC_WEBSERVER=ols HAVOC_PORT=8443 HAVOC_PHP_VERSIONS="8.3 8.4" bash install/install.sh
+sudo HAVOC_WEBSERVER=ols HAVOC_PORT=8443 HAVOC_PHP_VERSIONS="8.5 8.6" bash install/install.sh
 ```
 
 | Variable | Default | Description |
 |---|---|---|
 | `HAVOC_WEBSERVER` | `nginx` | Web server for the sites: `nginx`, `ols` (OpenLiteSpeed) or `lsws` (LiteSpeed Enterprise). It can be changed later from the panel. |
 | `HAVOC_LSWS_LICENSE` | `TRIAL` | LiteSpeed Enterprise serial number (only with `lsws`) |
-| `HAVOC_PHP_VERSIONS` | `8.1 8.2 8.3 8.4` | PHP versions offered to the websites |
+| `HAVOC_PHP_VERSIONS` | `8.5 8.6` | PHP versions installed for the websites (more can be added later under Configuration → PHP versions) |
 | `HAVOC_PORT` | `2087` | HTTPS port of the panel (can be changed later from the panel) |
 
 ### Updating

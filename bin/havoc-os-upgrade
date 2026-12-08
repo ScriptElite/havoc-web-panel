@@ -9,8 +9,11 @@
 #                                version does not start (database upgraded in place: MEILI_UPGRADE_DB)
 #   havoc-os-upgrade phpmyadmin  latest phpMyAdmin (bin/havoc-pma-install replaces it in place)
 #   havoc-os-upgrade php-install X.Y   a PHP version with the panel's usual extensions (its stock FPM pool stays off)
-#   havoc-os-upgrade php-remove X.Y    purge a PHP version (never the panel's or the command-line default; the apt plan
-#                                      is checked first and nothing but that version's own packages may go)
+#   havoc-os-upgrade php-remove X.Y    purge a PHP version (never the panel's, the command-line default or phpMyAdmin's;
+#                                      the apt plan is checked first and nothing but that version's own packages may go)
+#   havoc-os-upgrade php-panel X.Y     run the panel and the command-line default (its tools and timers) on PHP X.Y;
+#                                      checked over FastCGI and through the root helper, put back if either fails
+#   havoc-os-upgrade php-pma X.Y       run phpMyAdmin on PHP X.Y; checked over FastCGI, put back if it fails
 # After PHP updates every PHP-FPM is restarted (each site's own master, stock pools, the panel). Finally the list of
 # available updates is refreshed. Output is the log shown in the panel.
 set -uo pipefail
@@ -107,7 +110,9 @@ case "$MODE" in
       echo "Installing PHP $V..."
       "${APT[@]}" install "php$V-fpm" "php$V-cli" || { echo "PHP $V could not be installed (is it in the package sources?)"; exit 1; }
       # the panel's usual extensions; one by one, because not every version has every package (8.5: opcache built in)
-      for e in mysql curl gd mbstring xml zip intl bcmath opcache redis; do
+      EXTS="mysql curl gd mbstring xml zip intl bcmath opcache redis"
+      [[ "$V" == 7.* ]] && EXTS="$EXTS json"                        # a separate package before PHP 8.0
+      for e in $EXTS; do
         if apt-cache show "php$V-$e" >/dev/null 2>&1; then "${APT[@]}" install "php$V-$e" >/dev/null 2>&1 && echo "  php$V-$e" || echo "  php$V-$e: could not be installed"; fi
       done
       systemctl disable --now "php$V-fpm" 2>/dev/null || true      # sites use their own FPM masters (havoc-fpm-<id>)
@@ -115,6 +120,8 @@ case "$MODE" in
     else
       [ "$V" != "$PANEL_V" ] || { echo "PHP $V runs the panel itself and cannot be removed."; exit 1; }
       [ "$V" != "$CLI_V" ] || { echo "PHP $V is the command-line default and cannot be removed."; exit 1; }
+      PMA_V=$(sed -n 's#.*/usr/sbin/php-fpm\([0-9]\.[0-9]\).*#\1#p' /etc/systemd/system/havoc-pma-fpm.service 2>/dev/null | head -1)
+      [ "$V" != "$PMA_V" ] || { echo "phpMyAdmin runs on PHP $V; move it to another version first."; exit 1; }
       if grep -lq "/usr/sbin/php-fpm$V " /etc/systemd/system/havoc-fpm-*.service 2>/dev/null; then echo "A site still runs on PHP $V."; exit 1; fi
       mapfile -t P < <(dpkg-query -W -f '${Package} ${db:Status-Abbrev}\n' "php$V-*" 2>/dev/null | awk '$2 ~ /^[ir]i/ {print $1}')
       [ ${#P[@]} -gt 0 ] || { echo "No packages of PHP $V are installed."; refresh; RESULT=done; exit 0; }
@@ -124,6 +131,89 @@ case "$MODE" in
       echo "Removing PHP $V (${#P[@]} packages): ${P[*]}"
       "${APT[@]}" purge "${P[@]}" || { echo "Removing PHP $V failed"; exit 1; }
       rm -rf "/etc/php/$V" 2>/dev/null || true
+    fi
+    refresh; echo "Done $(date -u '+%F %T') UTC"; RESULT=done; exit 0 ;;
+  php-panel|php-pma)
+    V="${1:-}"
+    [[ "$V" =~ ^[78]\.[0-9]$ ]] || { echo "Invalid PHP version: $V"; exit 64; }
+    [ -x "/usr/sbin/php-fpm$V" ] || { echo "PHP $V is not installed."; exit 1; }
+    ok_status() { [[ "$1" =~ ^(200|301|302|303)$ ]]; }
+    # extensions the panel (its pages and command-line tools) or phpMyAdmin need: installed if missing
+    if [ "$MODE" = php-panel ]; then EXTS="cli fpm sqlite3 mbstring curl xml zip"; else EXTS="mysql mbstring xml zip curl gd intl bcmath"; fi
+    apt-get update -q -o DPkg::Lock::Timeout=300 >/dev/null 2>&1 || true
+    for e in $EXTS; do
+      dpkg-query -W -f '${db:Status-Abbrev}' "php$V-$e" 2>/dev/null | grep -q '^ii' && continue
+      if apt-cache show "php$V-$e" >/dev/null 2>&1; then "${APT[@]}" install "php$V-$e" >/dev/null 2>&1 && echo "  installed php$V-$e" || echo "  php$V-$e could not be installed"; fi
+    done
+    systemctl disable --now "php$V-fpm" 2>/dev/null || true        # the stock pool stays off
+
+    if [ "$MODE" = php-panel ]; then
+      U=/etc/systemd/system/havoc-panel-fpm.service
+      OLD=$(sed -n 's#.*/usr/sbin/php-fpm\([0-9]\.[0-9]\).*#\1#p' $U | head -1)
+      OLDCLI=$(readlink -f /usr/bin/php 2>/dev/null | grep -oE '[0-9]\.[0-9]$')
+      echo "The panel runs on PHP ${OLD:-?}, the command-line default is PHP ${OLDCLI:-?}; moving both to PHP $V."
+      [ -x "/usr/bin/php$V" ] || { echo "php$V-cli is missing; nothing was changed."; exit 1; }
+      if ! /usr/bin/php$V -r 'foreach (["pdo_sqlite", "mbstring", "curl", "zip", "dom", "sodium", "posix", "openssl"] as $e) { if (!extension_loaded($e)) { echo "  missing extension: $e\n"; $m = 1; } } exit($m ?? 0);'; then
+        echo "PHP $V lacks an extension the panel needs; nothing was changed."; exit 1
+      fi
+      /usr/sbin/php-fpm$V -t --fpm-config /etc/havoc/php-fpm.conf >/dev/null 2>&1 || { echo "The panel's FPM configuration does not pass PHP $V's test; nothing was changed."; exit 1; }
+      panel_ok() {
+        local c i
+        for i in $(seq 1 20); do
+          c=$(/usr/bin/php$V /opt/havoc/bin/havoc-fcgi-check /run/havoc-panel.sock /opt/havoc/public/index.php /login 2>/dev/null)
+          ok_status "$c" && return 0; sleep 1
+        done
+        echo "  the panel answered HTTP ${c:-000}"; return 1
+      }
+      cp -a $U $U.pre-php
+      sed -i "s#/usr/sbin/php-fpm[0-9]\.[0-9]#/usr/sbin/php-fpm$V#" $U
+      systemctl daemon-reload
+      echo "Restarting the panel on PHP $V..."
+      systemctl restart havoc-panel-fpm
+      if ! panel_ok; then
+        echo "The panel did not answer on PHP $V; putting PHP ${OLD} back."
+        mv -f $U.pre-php $U; systemctl daemon-reload; systemctl restart havoc-panel-fpm
+        V=$OLD; panel_ok && echo "The panel runs on PHP $OLD again." || echo "WARNING: the panel does not answer; check: systemctl status havoc-panel-fpm"
+        exit 1
+      fi
+      rm -f $U.pre-php
+      echo "  the panel answers on PHP $V"
+      update-alternatives --set php "/usr/bin/php$V" >/dev/null 2>&1 || { echo "Could not make PHP $V the command-line default."; exit 1; }
+      # the root helper and the panel's timers run on the command-line PHP: they must still work
+      if ! echo '{}' | /usr/bin/php /opt/havoc/ctl/havocctl php.overview >/dev/null 2>&1; then
+        echo "The panel's command-line tools fail on PHP $V; command-line default back to PHP $OLDCLI."
+        [ -n "$OLDCLI" ] && update-alternatives --set php "/usr/bin/php$OLDCLI" >/dev/null 2>&1
+        exit 1
+      fi
+      echo "  command-line default (php: cron jobs, WP-CLI, the panel's tools): PHP $V"
+      echo "The panel now runs on PHP $V."
+    else
+      U=/etc/systemd/system/havoc-pma-fpm.service
+      [ -f $U ] || { echo "phpMyAdmin is not installed."; exit 1; }
+      OLD=$(sed -n 's#.*/usr/sbin/php-fpm\([0-9]\.[0-9]\).*#\1#p' $U | head -1)
+      echo "phpMyAdmin runs on PHP ${OLD:-?}; moving it to PHP $V."
+      [ -f "/etc/php/$V/mods-available/mysqli.ini" ] || { echo "PHP $V has no mysqli extension; nothing was changed."; exit 1; }
+      /usr/sbin/php-fpm$V -t --fpm-config /etc/havoc/pma-fpm.conf >/dev/null 2>&1 || { echo "phpMyAdmin's FPM configuration does not pass PHP $V's test; nothing was changed."; exit 1; }
+      pma_ok() {
+        local c i
+        for i in $(seq 1 20); do
+          c=$(/usr/bin/php /opt/havoc/bin/havoc-fcgi-check /run/havoc-pma.sock /opt/havoc-pma/index.php /phpmyadmin/ 2>/dev/null)
+          ok_status "$c" && return 0; sleep 1
+        done
+        echo "  phpMyAdmin answered HTTP ${c:-000}"; return 1
+      }
+      cp -a $U $U.pre-php
+      sed -i "s#/usr/sbin/php-fpm[0-9]\.[0-9]#/usr/sbin/php-fpm$V#" $U
+      systemctl daemon-reload
+      systemctl restart havoc-pma-fpm
+      if ! pma_ok; then
+        echo "phpMyAdmin did not answer on PHP $V; putting PHP $OLD back."
+        mv -f $U.pre-php $U; systemctl daemon-reload; systemctl restart havoc-pma-fpm
+        pma_ok && echo "phpMyAdmin runs on PHP $OLD again." || echo "WARNING: phpMyAdmin does not answer; check: systemctl status havoc-pma-fpm"
+        exit 1
+      fi
+      rm -f $U.pre-php
+      echo "phpMyAdmin now runs on PHP $V."
     fi
     refresh; echo "Done $(date -u '+%F %T') UTC"; RESULT=done; exit 0 ;;
   *) echo "Invalid mode: $MODE"; exit 64 ;;

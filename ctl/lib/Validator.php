@@ -7,7 +7,7 @@ namespace Havoc\Ctl;
 final class Validator
 {
     /** PHP versions the panel can install and run (sury.org packages); support dates in PhpVersionService */
-    public const PHP_VERSIONS = ['7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6'];
+    public const PHP_VERSIONS = ['7.0', '7.1', '7.2', '7.3', '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6'];
     public const SERVICES = [
         'nginx', 'lshttpd', 'lsws', 'mariadb', 'redis-server', 'meilisearch', 'memcached', 'proftpd', 'pure-ftpd',
         'bind9', 'named', 'cron', 'fail2ban', 'ufw', 'csf', 'lfd', 'havoc-panel-nginx', 'havoc-panel-fpm', 'postgresql',

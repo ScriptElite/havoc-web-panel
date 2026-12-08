@@ -2,6 +2,20 @@
 
 All notable changes to Havoc WEB Panel. The project uses [semantic versioning](https://semver.org/); while in 0.x, minor versions may change behaviour.
 
+## [0.12.6] – 2026-12-08
+### Added
+- **PHP manager** (Configuration → PHP versions): every PHP version since 7.0, up to **PHP 8.6** (released 19 Nov 2026), in one table with its support status and security-fix end date, whether it is installed, can be installed from the package sources or has no packages for this system, the sites using it and what else runs on it (panel, `php` command, phpMyAdmin). Install, remove, and two new actions:
+  - **Run the panel on this version**: moves the panel and the `php` command (cron jobs, WP-CLI, the panel's own tools and timers) to another installed version (8.2+). Missing extensions are installed first; the panel is restarted and checked over FastCGI, the root helper is checked through the new `php`, and anything that fails is put back automatically.
+  - **Move phpMyAdmin here**: the same for phpMyAdmin's PHP (7.2+), checked over FastCGI, put back if it does not answer.
+- `bin/havoc-fcgi-check`: one FastCGI request straight to a PHP-FPM socket, for these checks.
+### Changed
+- New installations: the panel runs on **PHP 8.5**, and PHP **8.5 and 8.6** are installed for the websites by default (`HAVOC_PHP_VERSIONS`).
+### Fixed
+- Removing a PHP version did not check **phpMyAdmin's** version, so removing it broke phpMyAdmin; it is now refused until phpMyAdmin is moved.
+- phpMyAdmin's installer only looked for PHP 8.3 / 8.2 / 8.4 / 8.1, so it failed on a server with only newer versions; it now keeps phpMyAdmin's current version, else uses the panel's, else the newest one with mysqli.
+- The installer added each website PHP version's extensions in one `apt-get` call that included `php8.x-opcache`; that package does not exist from PHP 8.5 (OPcache is built in), so the whole call failed and **no extension was installed**. Extensions are now installed one by one, only when the package exists.
+- PHP 8.5 deprecation: the predefined `$http_response_header` variable is no longer read on PHP 8.4+ (`http_get_last_response_headers()`), so the panel runs on 8.5 / 8.6 without deprecation notices (and still on 8.2+).
+
 ## [0.12.5] – 2026-12-04
 ### Changed
 - **Applications → Environment**: saved variables are now listed in a table under the form, each with **Show** (reveals the value on click), **Edit** (opens in place, pre-filled with the current value) and **Delete**; PORT and ADDR are marked "managed by the panel". Variables added or changed by the last save are highlighted.
