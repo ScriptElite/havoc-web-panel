@@ -2,6 +2,13 @@
 
 All notable changes to Havoc WEB Panel. The project uses [semantic versioning](https://semver.org/); while in 0.x, minor versions may change behaviour.
 
+## [0.17.0] – 2026-12-27
+### Added
+- **Traffic statistics → Referring sites.** For each site the panel now also counts which sites its visitors and players come from: requests, traffic and share of the selected period (7, 30, 90 or 365 days) per referring site, plus *Direct* (no referring site) and *Other sites*. Click a site to see its traffic per day; both lists can be exported as CSV. Useful for a CDN or media server that several sites use. The source is the page that made the request (the browser's Referer, "www." removed); it can be forged, so the numbers are statistics, not proof. Collected from this version on; up to 150 sites per domain and day are kept separately, the rest is added to *Other sites*.
+
+### Changed
+- The traffic page notes that files served with *Browser cache (static files)* turned on are not logged and therefore not counted.
+
 ## [0.16.0] – 2026-12-24
 ### Added
 - **File manager → Download from URL.** Paste the address of a file (http:// or https://) and the server downloads it straight into the current folder; the name is taken from the address and can be changed. The download runs in the background with its progress shown in the file manager (also after leaving and reopening the page) and can be stopped; up to 2 GB, at most 3 at a time per hosting account, redirects followed. It runs as the site's own user. Addresses of the server itself and of private or internal networks are refused, on every redirect too, and the connection is pinned to the checked address. Replacing an existing file is optional and keeps its previous version. The address's query string (which may hold a token) is not shown or logged.

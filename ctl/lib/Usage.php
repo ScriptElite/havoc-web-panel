@@ -7,6 +7,7 @@ namespace Havoc\Ctl;
 final class Usage
 {
     private const LOGDIR = '/var/log/havoc/domains';
+    private const SRC_MAX = 100;   // referring sites kept per domain and day in one scan; the rest are summed up as "*"
     private const MONTHS = ['Jan' => '01', 'Feb' => '02', 'Mar' => '03', 'Apr' => '04', 'May' => '05', 'Jun' => '06', 'Jul' => '07', 'Aug' => '08', 'Sep' => '09', 'Oct' => '10', 'Nov' => '11', 'Dec' => '12'];
 
     public static function scan(array $a): array
@@ -73,6 +74,20 @@ final class Usage
                 $off = 0;
             }
             $off += self::chunk($file, $off, $size, max(0, $budget), $days);
+            foreach ($days as &$v) {
+                if (count($v['src']) > self::SRC_MAX) {
+                    uasort($v['src'], fn($x, $y) => $y[1] <=> $x[1]);
+                    $rest = array_slice($v['src'], self::SRC_MAX, null, true);
+                    $v['src'] = array_slice($v['src'], 0, self::SRC_MAX, true);
+                    $o = $v['src']['*'] ?? [0, 0];
+                    foreach ($rest as $x) {
+                        $o[0] += $x[0];
+                        $o[1] += $x[1];
+                    }
+                    $v['src']['*'] = $o;
+                }
+            }
+            unset($v);
             $res[$dom] = ['days' => $days, 'offset' => $off];
         }
         return ['traffic' => $res];
@@ -113,16 +128,39 @@ final class Usage
 
     private static function line(string $l, array &$days): void
     {
-        if (!preg_match('#\[(\d{2})/([A-Za-z]{3})/(\d{4}):\d{2}:\d{2}:\d{2} [+-]\d{4}\] "[^"]*" (\d{3}) (\d+|-)#', $l, $m) || !isset(self::MONTHS[$m[2]])) {
+        if (!preg_match('#\[(\d{2})/([A-Za-z]{3})/(\d{4}):\d{2}:\d{2}:\d{2} [+-]\d{4}\] "[^"]*" (\d{3}) (\d+|-)(?: "([^"]*)")?#', $l, $m) || !isset(self::MONTHS[$m[2]])) {
             return;
         }
         $day = $m[3] . '-' . self::MONTHS[$m[2]] . '-' . $m[1];
-        $days[$day] ??= ['bytes' => 0, 'hits' => 0, 's2' => 0, 's3' => 0, 's4' => 0, 's5' => 0];
-        $days[$day]['bytes'] += $m[5] === '-' ? 0 : (int)$m[5];
+        $days[$day] ??= ['bytes' => 0, 'hits' => 0, 's2' => 0, 's3' => 0, 's4' => 0, 's5' => 0, 'src' => []];
+        $b = $m[5] === '-' ? 0 : (int)$m[5];
+        $days[$day]['bytes'] += $b;
         $days[$day]['hits']++;
+        $src = self::source($m[6] ?? '');
+        $days[$day]['src'][$src] ??= [0, 0];
+        $days[$day]['src'][$src][0]++;
+        $days[$day]['src'][$src][1] += $b;
         $k = 's' . $m[4][0];
         if (isset($days[$day][$k])) {
             $days[$day][$k]++;
         }
+    }
+
+    /**
+     * The referring site of a request: host of the Referer without "www."; '' = none (direct), '*' = not a usable host name.
+     */
+    private static function source(string $ref): string
+    {
+        if ($ref === '' || $ref === '-') {
+            return '';
+        }
+        if (!preg_match('#^[a-z][a-z0-9+.-]*://(?:[^/@?\#]*@)?([^/:?\#]+)#i', $ref, $m)) {
+            return '*';
+        }
+        $h = strtolower(rtrim($m[1], '.'));
+        if (str_starts_with($h, 'www.')) {
+            $h = substr($h, 4);
+        }
+        return strlen($h) <= 253 && preg_match('/^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/', $h) ? $h : '*';
     }
 }

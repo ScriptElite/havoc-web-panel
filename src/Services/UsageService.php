@@ -40,6 +40,7 @@ final class UsageService
         }
         self::traffic();
         DB::q('DELETE FROM traffic_daily WHERE day < ?', [gmdate('Y-m-d', time() - 400 * 86400)]);
+        DB::q('DELETE FROM traffic_sources WHERE day < ?', [gmdate('Y-m-d', time() - 400 * 86400)]);
         self::evaluate();
     }
 
@@ -59,10 +60,40 @@ final class UsageService
                            ON CONFLICT(domain_id, day) DO UPDATE SET bytes = bytes + excluded.bytes, hits = hits + excluded.hits,
                            s2 = s2 + excluded.s2, s3 = s3 + excluded.s3, s4 = s4 + excluded.s4, s5 = s5 + excluded.s5',
                         [$d['id'], $day, $v['bytes'], $v['hits'], $v['s2'], $v['s3'], $v['s4'], $v['s5']]);
+                    self::sources((int)$d['id'], (string)$day, (array)($v['src'] ?? []));
                 }
                 DB::q('INSERT INTO traffic_state (domain_id, pos) VALUES (?, ?) ON CONFLICT(domain_id) DO UPDATE SET pos = excluded.pos', [$d['id'], (int)$x['offset']]);
                 DB::pdo()->commit();
             }
+        }
+    }
+
+    /** Referring sites kept per domain and day; later new ones are added to "*" (other sites). */
+    private const SOURCES_PER_DAY = 150;
+
+    /** @param array<string,array{0:int,1:int}> $src host => [hits, bytes] */
+    private static function sources(int $domainId, string $day, array $src): void
+    {
+        $n = null;
+        foreach ($src as $host => $v) {
+            $host = (string)$host;
+            [$hits, $bytes] = [(int)($v[0] ?? 0), (int)($v[1] ?? 0)];
+            if (strlen($host) > 253) {
+                $host = '*';
+            }
+            $upd = DB::q('UPDATE traffic_sources SET hits = hits + ?, bytes = bytes + ? WHERE domain_id = ? AND day = ? AND host = ?',
+                [$hits, $bytes, $domainId, $day, $host]);
+            if ($upd->rowCount() > 0) {
+                continue;
+            }
+            $n ??= (int)DB::q('SELECT COUNT(*) FROM traffic_sources WHERE domain_id = ? AND day = ?', [$domainId, $day])->fetchColumn();
+            if ($n >= self::SOURCES_PER_DAY && $host !== '') {
+                $host = '*';
+            }
+            DB::q('INSERT INTO traffic_sources (domain_id, day, host, hits, bytes) VALUES (?,?,?,?,?)
+                   ON CONFLICT(domain_id, day, host) DO UPDATE SET hits = hits + excluded.hits, bytes = bytes + excluded.bytes',
+                [$domainId, $day, $host, $hits, $bytes]);
+            $n++;
         }
     }
 

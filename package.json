@@ -1,6 +1,6 @@
 {
   "name": "havoc-web-panel-ui",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Build tools for the Havoc WEB Panel interface",
   "license": "MIT",
   "author": "Webolye (https://webolye.com/havocwebpanel/)",
