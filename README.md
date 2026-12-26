@@ -10,7 +10,7 @@ Manage websites, PHP versions, SSL, databases, e-mail, files, backups, DNS, FTP/
 from one clean interface, or simply ask Claude to do it. No license fees, ever.
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-0b7fa0.svg)](LICENSE)
-![Version](https://img.shields.io/badge/version-0.16.0-0b7fa0.svg)
+![Version](https://img.shields.io/badge/version-0.17.0-0b7fa0.svg)
 ![PHP](https://img.shields.io/badge/PHP-8.2%2B-777bb4.svg)
 ![Debian](https://img.shields.io/badge/Debian-12%20%7C%2013-a81d33.svg)
 ![Status](https://img.shields.io/badge/status-beta-f59e0b.svg)
@@ -120,7 +120,8 @@ Contributions back to the project are very welcome, but never required.
 - **Dashboard** with IP addresses, OS, live CPU, load, network, memory and disk
 - **Processes** with per-user totals; end runaway processes of hosting accounts
 - **Alerts by e-mail and Telegram**: full disks, high memory or load, stopped services, expiring certificates, failed backups, new versions
-- Service control, resource limits, traffic statistics with CSV export
+- **Traffic statistics** per site: daily bandwidth and requests, and **which sites the visitors and players come from** (requests, traffic and share per referring site, e.g. which sites use your CDN), with CSV export
+- Service control and resource limits
 
 ### 🔐 Security
 - Admin / reseller / user roles with strict tenant isolation
@@ -178,8 +179,8 @@ Contributions back to the project are very welcome, but never required.
 <td width="50%"><img src="docs/screenshots/domain-dark.png" alt="Dark theme"><br><sub><b>Dark theme</b>: every page, remembered per user.</sub></td>
 </tr>
 <tr>
+<td width="50%"><img src="docs/screenshots/traffic.png" alt="Traffic statistics"><br><sub><b>Traffic statistics</b>: bandwidth per day and per referring site; click a site to see only its traffic.</sub></td>
 <td width="50%"><img src="docs/screenshots/claude-connector.png" alt="Claude connector"><br><sub><b>Claude connector</b>: approve Claude once, then manage your sites by chatting.</sub></td>
-<td width="50%"></td>
 </tr>
 </table>
 
